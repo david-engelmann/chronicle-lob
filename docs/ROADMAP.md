@@ -2007,3 +2007,18 @@ of seven literals. A fourth job runs install.sh
 itself against the published release and runs
 the binary it installs. The install.ps1 job
 rides BB4 with the script.
+
+### Lane BB4: the install.ps1 port
+
+Landed with this record: install.ps1, a
+PowerShell port of install.sh on verirun's
+pattern. It downloads the Windows release
+archive and SHA256SUMS, verifies the digest
+before extraction through the system tar,
+version-checks the staged binary before it
+replaces any existing install, and fails
+closed throughout. Verify-published gains a
+Windows job running it against the published
+release. The clean-install workflow's Windows
+leg is the remaining installer surface, weighed
+at this programme's closure.

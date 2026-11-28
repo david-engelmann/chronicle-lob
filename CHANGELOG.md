@@ -43,6 +43,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- install.ps1 joins install.sh: a SHA256SUMS
+  verifying PowerShell installer for the Windows
+  release archive, exercised by a new
+  verify-published job (lane BB4).
 - .github/workflows/verify-published.yml takes
   the release version as a dispatch input and
   gains an install.sh stranger-proof job
