@@ -2068,3 +2068,12 @@ and sign-offs. The announcement surfaces
 themselves (README.md and the book) carry none
 of this phrasing, as programme 36 verified.
 BC2 closes the programme.
+
+BC1 outcome: the scrub landed at c88afb42
+(PR #134). The registers carry no internal
+coordination phrasing, and charge 3 of the
+handover stands discharged.
+
+Programme 38 is complete: BC1 landed at c88afb42
+(PR #134), and this closure record is BC2. The
+BC set held one lane and it is closed.
