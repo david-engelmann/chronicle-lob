@@ -8,7 +8,8 @@ name: verify-published
 # scratch Rust binary against chronicle-core and chronicle-wal,
 # cargo install of chronicle-lob-cli, pip install of
 # chronicle-lob from PyPI, and install.sh run against the
-# published release. The release under verification is the
+# published release, with install.ps1 exercised on a
+# Windows runner. The release under verification is the
 # workflow_dispatch version input, and scheduled runs verify
 # the input's default.
 
@@ -194,3 +195,16 @@ jobs:
         run: |
           "$RUNNER_TEMP/chronicle-script-install/chronicle-cli" --version | grep -F "chronicle-cli $CHRONICLE_VERSION"
           "$RUNNER_TEMP/chronicle-script-install/chronicle-cli" bench --ops 10000 --seed 1
+
+  install-script-windows:
+    name: install.ps1 against the published release
+    runs-on: windows-latest
+    steps:
+      - name: Check out the installer script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run install.ps1 for the version under verification
+        run: ./install.ps1 -Version $env:CHRONICLE_VERSION -InstallDir "$env:RUNNER_TEMP\chronicle-ps1-install"
+      - name: Run the installed binary
+        run: |
+          & "$env:RUNNER_TEMP\chronicle-ps1-install\chronicle-cli.exe" --version
+          & "$env:RUNNER_TEMP\chronicle-ps1-install\chronicle-cli.exe" bench --ops 10000 --seed 1
