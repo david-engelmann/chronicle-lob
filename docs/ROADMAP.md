@@ -1995,3 +1995,15 @@ verirun pins; the Rust toolchain action's v2
 resolves to a188e68d, read from its repository.
 No other workflow content changed. BB3 takes
 verify-published next.
+
+### Lane BB3: verify-published takes an input
+
+Landed with this record: verify-published now
+takes the release version as a workflow_dispatch
+input whose default the scheduled run falls back
+to, on verirun's pattern, so a release bump
+moves one default and its env fallback instead
+of seven literals. A fourth job runs install.sh
+itself against the published release and runs
+the binary it installs. The install.ps1 job
+rides BB4 with the script.
