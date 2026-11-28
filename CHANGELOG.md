@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 40: the
+  post-handover links audit is landed clean
+  at 113c3c2e (PR #138).
 - docs/ROADMAP.md opens programme 40 and records
   the post-handover links audit: clean, zero
   broken references (lane BE1).
