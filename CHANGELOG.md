@@ -43,6 +43,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 37 and records
+  the verirun hardening parity assessment:
+  three gaps found, all adopted, none declined
+  (lane BB1).
 - docs/ROADMAP.md closes programme 36: the
   whole-surface audit is landed at ee475a26
   (PR #127), the surfaces faithful.
