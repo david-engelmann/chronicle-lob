@@ -2250,3 +2250,14 @@ is the invariant holding, and two path
 fragments (crates, src) from a backticked file
 path. BH2 closes the programme and the
 rotation.
+
+BH1 outcome: the re-audit landed at 96bbc265
+(PR #144), the matrix sound.
+
+Programme 43 is complete: BH1 landed at 96bbc265
+(PR #144), and this closure record is BH2. The
+BH set held one lane and it is closed. With it,
+the post-handover rotation stands fully re-run
+across programmes 40 to 43 (links, deep
+mutation, performance, invariants), all clean,
+on the far side of the v0.3.4 release.

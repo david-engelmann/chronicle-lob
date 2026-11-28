@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 43: the
+  invariants re-audit is landed sound at
+  96bbc265 (PR #144), and the post-handover
+  rotation stands fully re-run.
 - docs/ROADMAP.md opens programme 43 and records
   the INVARIANTS traceability re-audit: the
   matrix is sound, no repairs (lane BH1).
