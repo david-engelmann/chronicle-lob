@@ -5,6 +5,31 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-11-28
+
+Patch release carrying the reworked README and book diagrams in the
+published packages for the first time, a PowerShell installer for the
+Windows release archive, SHA-pinned CI actions throughout, and a
+verify-published workflow that takes the release version as an input
+and exercises both installer scripts against the published release.
+No API, wire-format, or behaviour changes.
+
+### Added
+
+- `install.ps1`, a SHA256SUMS-verifying PowerShell installer for the
+  Windows release archive, on the same contract as `install.sh`.
+- `install-script` and `install-script-windows` jobs in
+  `.github/workflows/verify-published.yml` running both installers
+  against the published release.
+
+### Changed
+
+- Every GitHub Actions reference in the workflows is pinned by SHA.
+- `verify-published.yml` takes the release version as a
+  `workflow_dispatch` input whose default the scheduled run falls
+  back to.
+
+
 ## [0.3.1] - 2026-11-27
 
 Patch release adding a `[lib]` target (`chronicle_lob_cli`) to `chronicle-lob-cli`
@@ -43,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 39 and stages
+  the v0.3.4 patch release preparation for
+  Main to land and verify (lane BD1).
 - docs/ROADMAP.md closes programme 38: the
   register scrub is landed at c88afb42
   (PR #134).

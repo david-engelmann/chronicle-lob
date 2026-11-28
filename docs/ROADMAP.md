@@ -2077,3 +2077,28 @@ handover stands discharged.
 Programme 38 is complete: BC1 landed at c88afb42
 (PR #134), and this closure record is BC2. The
 BC set held one lane and it is closed.
+
+## Programme 39: the BD set (opened 2026-11-28)
+
+The v0.3.4 patch release preparation, handover
+charge 4, staged for Main to land and verify.
+
+### Lane BD1: prepare v0.3.4
+
+Staged with this record: every 0.3.3 version
+literal moves to 0.3.4 across the three crate
+manifests and their dependency pins, both
+lockfiles, pyproject.toml, CITATION.cff, the
+SDK version and its test, and the two
+verify-published defaults BB3 left in step.
+The CHANGELOG cuts its [0.3.4] section: the
+reworked README and book diagrams ride the
+published packages for the first time,
+install.ps1 joins the release surface, the
+actions stand SHA pinned, and verify-published
+takes its version as an input. No API,
+wire-format, or behaviour changes. Main lands
+this preparation and the release follows from
+its side; BD2 runs the final stranger proof
+against the published artifacts and closes
+the programme.

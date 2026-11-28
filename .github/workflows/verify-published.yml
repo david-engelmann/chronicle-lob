@@ -19,7 +19,7 @@ on:
       version:
         description: "Published release version to verify"
         required: true
-        default: "0.3.3"
+        default: "0.3.4"
   schedule:
     - cron: "17 6 * * 1"
 
@@ -31,7 +31,7 @@ env:
   RUST_BACKTRACE: "1"
   # The fallback restates the workflow_dispatch input default above, since
   # scheduled runs carry no inputs. Keep the two in step at a release bump.
-  CHRONICLE_VERSION: ${{ inputs.version || '0.3.3' }}
+  CHRONICLE_VERSION: ${{ inputs.version || '0.3.4' }}
 
 jobs:
   scratch-project:
