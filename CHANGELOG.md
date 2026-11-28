@@ -43,6 +43,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- .github/workflows/verify-published.yml takes
+  the release version as a dispatch input and
+  gains an install.sh stranger-proof job
+  (lane BB3).
 - .github/workflows: every action reference now
   carries its SHA pin (lane BB2).
 - docs/ROADMAP.md opens programme 37 and records
