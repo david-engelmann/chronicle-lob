@@ -2168,3 +2168,23 @@ with zero broken.
 Programme 40 is complete: BE1 landed at 113c3c2e
 (PR #138), and this closure record is BE2. The
 BE set held one lane and it is closed.
+
+## Programme 41: the BF set (opened 2026-11-28)
+
+The deep mutation exercise rotation, second in
+the post-handover order.
+
+### Lane BF1: deep mutation exercise
+
+Exercise: CLEAN. Dispatch run 46193039145 at
+113c3c2e completed success, verified from the
+job log (job 141127963333): the seed in force
+was 70010, CHRONICLE_MUTATION_CASES stood at
+100000, and the suite reported 15 tests passed.
+Deep exercises on record, all clean: 44174348705
+(S6), 44196756726 (T3, seed 70002), 45534405839
+(W2, seed 70005), 45650240040 (AD1, seed 70006),
+45713933476 (AH1, seed 70007), 45933787610
+(AO1, seed 70008), 46098557781 (AV1, seed 70009),
+and this run (seed 70010). BF2 closes the
+programme.
