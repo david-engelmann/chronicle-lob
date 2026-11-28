@@ -292,6 +292,30 @@ pass; the figures are recorded as the current
 baseline, and no performance verdict is claimed
 across passes.
 
+## Programme 42 pass (2026-11-28, BG1)
+
+Bench dispatch run 46194344887 at 57e287b5,
+criterion job 141132073508, slope point estimates:
+
+| Benchmark | Time | Throughput |
+| --- | --- | --- |
+| add (resting) | 36.23 ns | 27.60 Melem/s |
+| cancel | 18.95 ns | 52.77 Melem/s |
+| best bid and ask | 10.14 ns | 98.64 Melem/s |
+| amend (resting) | 22.24 ns | 44.97 Melem/s |
+| mass cancel (per order) | 61.65 ns | 16.22 Melem/s |
+| sweep (60 levels, 600 makers) | 17.73 us | 33.84 Melem/s |
+| depth (100 levels) | 442.85 ns | 225.81 Melem/s |
+| WAL append (one frame) | 28.41 ns | 2.3600 GiB/s |
+| recovery (5,000 frames) | 318.26 us | 1.0535 GiB/s |
+| recovery from reader (5,000 frames) | 337.83 us | 1016.3 MiB/s |
+| snapshot round trip | 1.95 ms | 463.57 MiB/s |
+
+No core code changed since the programme 32
+pass; the figures are recorded as the current
+baseline, and no performance verdict is claimed
+across passes.
+
 ## Refreshing the baseline
 
 Dispatch the benchmarks workflow (.github/workflows/bench.yml)

@@ -2195,3 +2195,27 @@ BF1 outcome: the exercise landed at 57e287b5
 Programme 41 is complete: BF1 landed at 57e287b5
 (PR #140), and this closure record is BF2. The
 BF set held one lane and it is closed.
+
+## Programme 42: the BG set (opened 2026-11-28)
+
+The performance refresh, third in the
+post-handover order.
+
+### Lane BG1: PERFORMANCE refresh
+
+Bench dispatch run 46194344887 at 57e287b5
+completed success (criterion job 141132073508);
+figures are recorded in docs/PERFORMANCE.md as
+the programme 42 section. Slope point
+estimates: add 36.23 ns, cancel 18.95 ns, best
+bid and ask 10.14 ns, amend 22.24 ns, mass
+cancel 61.65 ns per order (49.32 us per call,
+the batch of 800 proven from the throughput
+line), sweep 17.73 us, depth 442.85 ns, WAL
+append 28.41 ns per frame (2.3600 GiB/s),
+recovery 318.26 us (1.0535 GiB/s), recovery
+from reader 337.83 us (1016.3 MiB/s), and the
+snapshot round trip 1.95 ms (463.57 MiB/s). No
+core code changed since the programme 32 pass,
+and no performance verdict is claimed across
+passes. BG2 closes the programme.

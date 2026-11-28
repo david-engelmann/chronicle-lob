@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/PERFORMANCE.md records the programme 42
+  pass: add 36.23 ns, cancel 18.95 ns, WAL
+  append 2.3600 GiB/s at 57e287b5 (lane BG1).
 - docs/ROADMAP.md closes programme 41: the
   deep mutation exercise is landed clean at
   57e287b5 (PR #140).
