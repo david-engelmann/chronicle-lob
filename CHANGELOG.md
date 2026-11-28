@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 43 and records
+  the INVARIANTS traceability re-audit: the
+  matrix is sound, no repairs (lane BH1).
 - docs/ROADMAP.md closes programme 42: the
   performance refresh is landed at 76616395
   (PR #142).
