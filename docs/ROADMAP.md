@@ -1906,3 +1906,38 @@ AZ1 outcome: the parity record landed at de5b6dea
 Programme 35 is complete: AZ1 landed at de5b6dea
 (PR #125), and this closure record is AZ2. The AZ
 set held one lane and it is closed.
+
+## Programme 36: the BA set (opened 2026-11-28)
+
+The whole-surface audit of the showcase surfaces
+against the governing specifications, taken up
+on the handover of the paused side's work.
+
+### Lane BA1: audit the new surfaces
+
+Verdict: the surfaces are faithful, no repairs
+required. Every invariant ID cited in README.md
+and the book (26 distinct across the surfaces)
+resolves in docs/INVARIANTS.md; every CLI flag
+and subcommand named is real at 0.3.3. The WAL
+diagram's byte offsets are exact against the
+frame source: magic at 0..4, version 1 at 4..6,
+header length 32 at 6..8, sequence at 8..16,
+payload length at 16..20, kind at 20 with values
+1..4, reserved at 21..28, CRC32C at 28..32, and
+the payload sizes it lists (Add 40, Amend 32,
+Cancel 16) match the source constants, the
+fourth kind sharing Cancel's 16 bytes. The
+lookup claims (SplitMix64 finalizer, linear
+probing, Knuth Algorithm R deletion, zero
+tombstones), the bitmap instance shape, the 8
+KiB scanner chunks, the CRC domain strings, and
+the snapshot seam all match the code and
+docs/ARCHITECTURE.md; the light and dark diagram
+variants carry identical text. Two notes: no
+docs/CLAIMS.md exists on main, so the audit ran
+against ARCHITECTURE.md and INVARIANTS.md as the
+governing specifications present; and the
+diagram lists three payload sizes where the
+fourth kind shares the third's. BA2 closes the
+programme.
