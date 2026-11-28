@@ -43,6 +43,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 37: the
+  hardening parity programme is landed end to
+  end, the clean-install Windows leg declined
+  on the evidence.
 - install.ps1 joins install.sh: a SHA256SUMS
   verifying PowerShell installer for the Windows
   release archive, exercised by a new
