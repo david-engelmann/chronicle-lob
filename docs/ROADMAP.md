@@ -1983,3 +1983,15 @@ mdBook job passes every time and the Pages
 deploy step intermittently fails to fetch the
 uploaded artifact metadata, a platform side
 race, not a content defect.
+
+### Lane BB2: the SHA pin sweep
+
+Landed with this record: every version-tag
+action reference across the nine workflows now
+carries the SHA pin and version comment of the
+release it names, matching verirun's landed
+state. The shared actions take the same SHAs
+verirun pins; the Rust toolchain action's v2
+resolves to a188e68d, read from its repository.
+No other workflow content changed. BB3 takes
+verify-published next.
