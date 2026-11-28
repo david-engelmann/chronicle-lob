@@ -2160,3 +2160,11 @@ pass's extractor also counts image source
 attributes, so its reference total runs wider
 than programme 30's; both passes agree on zero
 broken. BE2 closes the programme.
+
+BE1 outcome: the audit landed at 113c3c2e
+(PR #138), clean at 61 relative references
+with zero broken.
+
+Programme 40 is complete: BE1 landed at 113c3c2e
+(PR #138), and this closure record is BE2. The
+BE set held one lane and it is closed.
