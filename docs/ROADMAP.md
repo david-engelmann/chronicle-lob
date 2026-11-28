@@ -1949,3 +1949,37 @@ and charge 1 of the handover stands discharged.
 Programme 36 is complete: BA1 landed at ee475a26
 (PR #127), and this closure record is BA2. The
 BA set held one lane and it is closed.
+
+## Programme 37: the BB set (opened 2026-11-28)
+
+The hardening parity assessment against verirun,
+handover charge 2: adopt what fits, record what
+is declined and why.
+
+### Lane BB1: assess the parity
+
+Three gaps found, all adopted, none declined.
+Action pinning: chronicle-lob is mixed, with the
+cache, Pages, mdBook, and install actions SHA
+pinned but checkout, the Rust toolchain action,
+the artifact actions in most files, and the
+publish actions riding version tags; verirun
+pins every action by SHA. Verify-published:
+verirun takes the release version as a dispatch
+input whose default the scheduled run falls
+back to, where chronicle-lob hard-codes seven
+version literals a release bump must rewrite,
+and verirun adds jobs that run the installer
+scripts themselves as stranger proofs.
+Windows: verirun ships a SHA256SUMS verifying
+install.ps1 beside its install.sh; chronicle-lob
+ships a Windows release tarball with no
+PowerShell installer. Adoption lanes: BB2 the
+SHA pin sweep, BB3 the verify-published input
+and installer jobs, BB4 the install.ps1 port.
+BB5 closes the programme. The same pass
+diagnosed the intermittent docs failures: the
+mdBook job passes every time and the Pages
+deploy step intermittently fails to fetch the
+uploaded artifact metadata, a platform side
+race, not a content defect.
