@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 39: v0.3.4
+  is published on every channel and proven
+  from the published artifacts (lane BD2).
 - docs/ROADMAP.md opens programme 39 and stages
   the v0.3.4 patch release preparation for
   Main to land and verify (lane BD1).

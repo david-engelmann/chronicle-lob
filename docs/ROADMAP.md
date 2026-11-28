@@ -2102,3 +2102,38 @@ this preparation and the release follows from
 its side; BD2 runs the final stranger proof
 against the published artifacts and closes
 the programme.
+
+### Lane BD2: stranger proof at 0.3.4, close
+
+BD1 outcome: the preparation landed at 16541f45
+(PR #136), tag v0.3.4 stands on that head, and
+the release, publish, and pypi workflows all
+completed success on the tag. Proof, run from
+this seat against the published artifacts: the
+x86_64 Linux tarball downloaded at exactly its
+listed 519,121 bytes, and its binary reports
+chronicle-cli 0.3.4, benches the pinned contract
+at 10,000 ops under seed 1 in text and JSON,
+verifies the interop log ok, and convicts the
+flipped log at offset 144 with the standing
+checksum detail, exit 1. The PyPI SDK at 0.3.4
+in a fresh venv reports version 0.3.4, benches
+identically, holds the crc32c check value,
+decodes the log field perfect, and convicts
+identically; its published long description
+carries the reworked README with the diagram
+references. crates.io lists 0.3.4 as the max
+version for all three crates and docs.rs
+answers 200 for each at 0.3.4. The
+verify-published dispatch at the new defaults
+(run 46191570531) completed success on all
+five jobs.
+
+Programme 39 is complete: BD1 landed at 16541f45
+(PR #136), and this proof and closure record is
+BD2. The BD set is closed, and with it the four
+handover charges stand discharged in order:
+the surface audit (programme 36), the hardening
+parity adoption (programme 37), the register
+scrub (programme 38), and the v0.3.4 release
+(this programme).
