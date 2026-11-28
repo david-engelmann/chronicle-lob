@@ -2188,3 +2188,10 @@ Deep exercises on record, all clean: 44174348705
 (AO1, seed 70008), 46098557781 (AV1, seed 70009),
 and this run (seed 70010). BF2 closes the
 programme.
+
+BF1 outcome: the exercise landed at 57e287b5
+(PR #140), clean at seed 70010.
+
+Programme 41 is complete: BF1 landed at 57e287b5
+(PR #140), and this closure record is BF2. The
+BF set held one lane and it is closed.
