@@ -2228,3 +2228,25 @@ section.
 Programme 42 is complete: BG1 landed at 76616395
 (PR #142), and this closure record is BG2. The
 BG set held one lane and it is closed.
+
+## Programme 43: the BH set (opened 2026-11-28)
+
+The INVARIANTS traceability re-audit, fourth
+and last in the post-handover rotation.
+
+### Lane BH1: traceability re-audit
+
+Verdict: the matrix is sound, no repairs
+required. The audit ran at 403c0d9f on
+programme 33's method: docs/INVARIANTS.md
+carries 53 rows; this pass's extraction takes
+34 candidate enforcement names, of which 25
+resolve verbatim in the sources. The nine
+that do not are the same nine programme 33
+classified: the seven prohibited constructs
+(HashMap, HashSet, DefaultHasher, RandomState,
+SystemTime, Instant, thread_rng), whose absence
+is the invariant holding, and two path
+fragments (crates, src) from a backticked file
+path. BH2 closes the programme and the
+rotation.
