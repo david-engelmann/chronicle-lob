@@ -2219,3 +2219,12 @@ snapshot round trip 1.95 ms (463.57 MiB/s). No
 core code changed since the programme 32 pass,
 and no performance verdict is claimed across
 passes. BG2 closes the programme.
+
+BG1 outcome: the refresh landed at 76616395
+(PR #142), its figures standing in
+docs/PERFORMANCE.md as the programme 42
+section.
+
+Programme 42 is complete: BG1 landed at 76616395
+(PR #142), and this closure record is BG2. The
+BG set held one lane and it is closed.
