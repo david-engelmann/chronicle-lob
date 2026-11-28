@@ -1243,7 +1243,7 @@ points at 0b8c1cca. The release workflow's run at
 that head completed success, after an earlier
 failure at 2b31951c that PR #83 addressed. Two
 registry gaps stand as observations for the
-launch ledger, not actioned from this seat:
+launch ledger, not actioned here:
 crates.io still lists only 0.1.0 and 0.2.0 for
 the three crates, and PyPI carries no package
 under the chronicle-lob names yet, though PR #82
@@ -1673,9 +1673,9 @@ closure record is AS3. The AS set is closed.
 
 The 0.3.2 and 0.3.3 releases recorded, and
 verify-published brought current. Both releases
-were landed by the Antigravity side, which stood
-down on this programme's files throughout and
-handed the record and the re-pin to this seat.
+were landed by a parallel release drive, which
+stood down on this programme's files throughout
+and handed the record and the re-pin over.
 
 ### Lane AT1: record both releases, re-pin
 
@@ -2040,3 +2040,31 @@ b59913b6 (PR #131), BB4 at 377e0a6b (PR #132),
 and this closure record is BB5. The BB set is
 closed: three gaps adopted, one leg weighed and
 declined on the evidence.
+
+## Programme 38: the BC set (opened 2026-11-28)
+
+The register scrub, handover charge 3: the
+public-facing maintainer registers checked for
+internal seat phrasing.
+
+### Lane BC1: audit the registers, scrub
+
+The scan covers docs/ROADMAP.md and
+CHANGELOG.md, the two registers this repo
+carries (no register or build-round files exist
+under docs/). Three instances named internal
+coordination and are rephrased in this lane
+with their facts unchanged: two uses of "this
+seat" and one naming of the parallel agent
+system that landed the 0.3.2 and 0.3.3
+releases, now written as a parallel release
+drive. The rest of the scan stands as the
+registers' own vocabulary and stays:
+programme and lane name the work units the
+history is organised by, direction call and
+its DC numbers cite the decision record, and
+the David attributions are decision credits
+and sign-offs. The announcement surfaces
+themselves (README.md and the book) carry none
+of this phrasing, as programme 36 verified.
+BC2 closes the programme.

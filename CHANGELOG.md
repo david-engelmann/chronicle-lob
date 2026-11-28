@@ -43,6 +43,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 38 and records
+  the register scrub: three instances of
+  internal coordination phrasing rephrased,
+  facts unchanged (lane BC1).
 - docs/ROADMAP.md closes programme 37: the
   hardening parity programme is landed end to
   end, the clean-install Windows leg declined
