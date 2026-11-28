@@ -2137,3 +2137,26 @@ the surface audit (programme 36), the hardening
 parity adoption (programme 37), the register
 scrub (programme 38), and the v0.3.4 release
 (this programme).
+
+## Programme 40: the BE set (opened 2026-11-28)
+
+The post-handover rotation re-run opens, in the
+standing order of programmes 30 to 35.
+
+### Lane BE1: links audit
+
+Verdict: clean. The audit ran at 04986979 on
+programme 30's staged-tree method: 27 markdown
+files and 61 relative references, of which 19
+resolve only through the docs workflow's
+staging step (book/sync-docs.sh copies the five
+published pages and the media assets into
+book/src/docs/), and zero are broken. External
+references stay confined to the project's own
+surfaces: github.com 37, crates.io 7, docs.rs 6,
+img.shields.io 5, raw.githubusercontent.com 4,
+david-engelmann.github.io 3, pypi.org 3. This
+pass's extractor also counts image source
+attributes, so its reference total runs wider
+than programme 30's; both passes agree on zero
+broken. BE2 closes the programme.
