@@ -2022,3 +2022,21 @@ Windows job running it against the published
 release. The clean-install workflow's Windows
 leg is the remaining installer surface, weighed
 at this programme's closure.
+
+BB4 outcome: the install.ps1 port landed at
+377e0a6b (PR #132), and the proof dispatch that
+followed it (run 46187153727) completed success,
+so the Windows job exercised install.ps1 against
+the published 0.3.3 release on its first run.
+The clean-install Windows leg is declined:
+verirun's own clean-install gate is Unix-only,
+so parity does not call for it, and the
+verify-published Windows job already proves the
+script against every published release.
+
+Programme 37 is complete: BB1 landed at 0de3df45
+(PR #129), BB2 at 55c6d1e5 (PR #130), BB3 at
+b59913b6 (PR #131), BB4 at 377e0a6b (PR #132),
+and this closure record is BB5. The BB set is
+closed: three gaps adopted, one leg weighed and
+declined on the evidence.
