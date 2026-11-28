@@ -1941,3 +1941,11 @@ governing specifications present; and the
 diagram lists three payload sizes where the
 fourth kind shares the third's. BA2 closes the
 programme.
+
+BA1 outcome: the audit record landed at ee475a26
+(PR #127). The showcase surfaces are faithful
+and charge 1 of the handover stands discharged.
+
+Programme 36 is complete: BA1 landed at ee475a26
+(PR #127), and this closure record is BA2. The
+BA set held one lane and it is closed.
