@@ -43,6 +43,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 38: the
+  register scrub is landed at c88afb42
+  (PR #134).
 - docs/ROADMAP.md opens programme 38 and records
   the register scrub: three instances of
   internal coordination phrasing rephrased,
