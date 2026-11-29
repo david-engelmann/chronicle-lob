@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 47: the
+  quickstart snippet repair is landed at
+  09b39490 (PR #152).
 - book/src/quickstart.md's section 2 snippet is
   repaired to the current API: the DepthLevel
   total_qty field and the depth level count
