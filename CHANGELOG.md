@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- book/src/quickstart.md's section 2 snippet is
+  repaired to the current API: the DepthLevel
+  total_qty field and the depth level count
+  (lane BL1).
 - docs/ROADMAP.md closes programme 46: the FAQ
   and COMPARISON audit is landed, both pages
   faithful, at f5021ce0 (PR #150).

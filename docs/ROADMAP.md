@@ -2382,3 +2382,30 @@ repairs required.
 Programme 46 is complete: BK1 landed at f5021ce0
 (PR #150), and this closure record is BK2. The
 BK set held one lane and it is closed.
+
+## Programme 47: the BL set (opened 2026-11-29)
+
+The book quickstart audit and repair: the one
+authored book chapter programme 36 did not
+cover, checked against the current API, with
+the defects found repaired in the same lane.
+
+### Lane BL1: audit quickstart, repair
+
+Two defects found, both in the section 2 Rust
+snippet, both repaired here. The DepthLevel
+literal and its later assertion named a qty
+field; the struct's field is total_qty
+(book.rs). The depth call passed two
+arguments; Book::depth takes the side, a level
+count, and the output buffer. Everything else
+on the page verified as written: the install
+routes and bench flags, the four examples
+named in section 4 (book_session,
+wal_recovery, market_session_and_replay.py,
+crash_recovery_drill.sh), and section 3's API
+surface (WalCommand::apply, WalWriter with
+SyncPolicy::Always, capture_snapshot_state,
+save_snapshot_with_buffer, and
+recover_from_files with an optional snapshot
+path). BL2 closes the programme.
