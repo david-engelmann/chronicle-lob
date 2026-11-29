@@ -2261,3 +2261,36 @@ the post-handover rotation stands fully re-run
 across programmes 40 to 43 (links, deep
 mutation, performance, invariants), all clean,
 on the far side of the v0.3.4 release.
+
+## Programme 44: the BI set (opened 2026-11-29)
+
+The SDK surface-parity re-audit at 0.3.4, fifth
+in the rotation order, with the dependency
+scoping note.
+
+### Lane BI1: parity re-audit at 0.3.4
+
+Verdict: parity holds, no gaps. The audit ran
+against the shipped 0.3.4 artifacts on
+programme 35's method (per-subcommand help
+extraction plus SDK signature introspection):
+the six CLI subcommands map one to one onto
+the six SDK functions of the same names; the
+five book-config flags on the four file
+subcommands map one to one onto BookSpec's
+five fields, unchanged; the wal, snapshot, and
+out inputs match their SDK parameters on every
+file command; bench's ops and seed match; the
+completions shell matches, a positional on the
+CLI and the first parameter in the SDK. The
+by-design asymmetries stand as programme 35
+recorded them, and the CLI's global seed flag
+shows on every subcommand's help while the SDK
+exposes seed only where it acts (replay and
+bench). Scoping note: a further dependency
+health pass was considered for this slot and
+rejected on fresh evidence, Cargo.lock still
+at exactly 120 packages with the single syn
+duplicate (2.0.119 and 3.0.10), unchanged in
+shape since programme 15's pass. BI2 closes
+the programme.
