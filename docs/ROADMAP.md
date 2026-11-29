@@ -2338,3 +2338,39 @@ workflow surface it describes.
 Programme 45 is complete: BJ1 landed at 222fa4cf
 (PR #148), and this closure record is BJ2. The
 BJ set held one lane and it is closed.
+
+## Programme 46: the BK set (opened 2026-11-29)
+
+The FAQ and COMPARISON faithfulness audit: the
+two narrative docs pages the 0.3.3 wave added,
+checked claim by claim against the source,
+the invariant spec, and the public registry
+facts. Programme 36 audited the README, the
+book's authored pages, and the diagrams; these
+two pages get their own pass here.
+
+### Lane BK1: audit FAQ and COMPARISON
+
+Verdict: both pages are faithful, no repairs
+required. Evidence: all thirty-five unique
+invariant citations across the two pages
+resolve in docs/INVARIANTS.md (twenty-two in
+the FAQ, thirteen in COMPARISON, none
+unresolved); the FAQ's allocation-proof
+references name real targets (the core
+alloc_proof test at one million operations and
+the wal alloc_proof target with its append and
+snapshot proofs); its sequence-gap corruption
+claim matches INV-WAL-4's statement and the
+WalSequenceGap error; its CHECK-DOC-1
+attribution resolves to the invariant row
+itself, and neither page carries a measured
+latency or throughput figure; the claim that
+the chronicle-cli name was already registered
+on crates.io checks out against the registry,
+the name belonging to an unrelated project.
+COMPARISON's external-side statements are
+design-space descriptions, and its
+intentionally-left-out list matches the
+engine's actual command surface. BK2 closes
+the programme.
