@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut event_storage: Vec<ExecutionEvent> = Vec::with_capacity(64);
     let mut bid_depth = [DepthLevel {
         price: 0,
-        qty: 0,
+        total_qty: 0,
         order_count: 0,
     }; 5];
 
@@ -119,9 +119,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(book.best_bid(), Some((100, 12)));
     assert_eq!(book.best_ask(), Some((102, 3)));
     assert_eq!(book.spread(), Some(2));
-    let levels = book.depth(Side::Bid, &mut bid_depth);
+    let levels = book.depth(Side::Bid, 5, &mut bid_depth);
     assert_eq!(levels, 1);
-    assert_eq!(bid_depth[0].qty, 12);
+    assert_eq!(bid_depth[0].total_qty, 12);
 
     Ok(())
 }
