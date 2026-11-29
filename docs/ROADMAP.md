@@ -2303,3 +2303,30 @@ on the record as scoped.
 Programme 44 is complete: BI1 landed at fc018b8c
 (PR #146), and this closure record is BI2. The
 BI set held one lane and it is closed.
+
+## Programme 45: the BJ set (opened 2026-11-29)
+
+The ARCHITECTURE section 14 currency audit and
+repair: the CI gates section predates the
+0.3.2 and 0.3.3 waves and programme 37's
+hardening, and had gone stale against the
+workflow surface it describes.
+
+### Lane BJ1: audit section 14, repair
+
+Findings, each verified against the workflow
+files at 676cd1d5, and repaired in this lane:
+the CI workflow runs fourteen jobs, not
+fifteen, and its enumeration now names the
+deny job the 0.3.2 wave added; eight workflows
+stand beside CI, not five, the section now
+covering docs.yml, pypi.yml, and
+clean-install.yml; verify-published takes its
+version as an input and proves both installer
+scripts across five jobs, as programme 37
+left it; release.yml attests build provenance;
+and the cache census is corrected to five of
+the eight beside-CI workflows carrying the
+step. The merge-verdict line and the macOS
+operational note stand unchanged. BJ2 closes
+the programme.

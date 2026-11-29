@@ -1099,7 +1099,7 @@ docs/INVARIANTS.md is the normative mapping. Summary of the machinery:
 
 ## 14. CI gates
 
-The CI workflow (.github/workflows/ci.yml) runs fifteen jobs. On
+The CI workflow (.github/workflows/ci.yml) runs fourteen jobs. On
 every change it runs the rustfmt check, clippy over the whole
 workspace with the lint posture of section 2.4, cargo test at PR
 volume (1,000 property cases under a fixed seed), rustdoc with
@@ -1108,12 +1108,13 @@ on chronicle-core, the determinism gate, the package job (a full
 cargo package verification build of chronicle-core plus file
 listings for the other two packages), and the examples job,
 which runs both worked examples and diffs their output against
-the pinned text. The test and examples gates also run on macOS
+the pinned text, and the deny job, which runs cargo-deny over
+the dependency graph. The test and examples gates also run on macOS
 and Windows at PR volume (programme 2, lane S4), so the
 supported platforms are exercised on every change. The
 remaining gates run on Ubuntu.
 
-Ten of the fifteen jobs compile, and each of those carries a
+Ten of the fourteen jobs compile, and each of those carries a
 cache step after the toolchain install (the Rust CI cache
 pilot, landed 2026-11-21). The step restores and saves the
 cargo registry and the target directory under a key built from
@@ -1131,25 +1132,35 @@ runs explore new cases instead of re-proving one fixed stream.
 Each sweep echoes the seed in force, and any run reproduces
 locally with that seed.
 
-Five workflows stand beside CI. `release.yml` builds precompiled
+Eight workflows stand beside CI. `release.yml` builds precompiled
 Linux, macOS, and Windows `chronicle-cli` tarballs and `SHA256SUMS`
-on `v*.*.*` tag pushes and attaches them to the GitHub Release
-(matching `[package.metadata.binstall]`). `bench.yml` runs the criterion
+on `v*.*.*` tag pushes, attaches them to the GitHub Release
+(matching `[package.metadata.binstall]`), and attests build
+provenance for the artifacts. `bench.yml` runs the criterion
 suite on dispatch and uploads the results that feed
 docs/PERFORMANCE.md. `publish.yml` packages one crate on
 dispatch with a full verification build for a crates.io
-release. `verify-published.yml` proves the published crates
-work from a stranger's machine; it runs on dispatch and
-weekly on a schedule (programme 4, lane U3), so a toolchain
-or registry change that breaks stranger consumption surfaces
-on its own. `mutation-deep.yml` runs the decoder mutation
-harness on dispatch at one hundred thousand cases per surface
-under a rotating seed. Four of the five also carry the cache
-step: `release.yml` per target, `bench.yml` and `mutation-deep.yml`
-under the bench family, and `publish.yml` under the package family.
-`verify-published.yml` is the exception; it builds the published
-crates in a scratch project with no workspace lockfile, so the
-family keys do not apply to it.
+release. `pypi.yml` builds the Python wheels and publishes
+them to PyPI on tag pushes through OIDC. `docs.yml` builds
+the mdBook site behind its linkcheck gate and deploys it to
+GitHub Pages. `clean-install.yml` proves `install.sh` on
+fresh Linux and macOS runners. `verify-published.yml` proves
+the published packages work from a stranger's machine; it
+takes the release version as a dispatch input whose default
+the weekly scheduled run falls back to, and its five jobs
+cover the crates, the CLI, the Python package, and both
+installer scripts, so a toolchain or registry change that
+breaks stranger consumption surfaces on its own.
+`mutation-deep.yml` runs the decoder mutation harness on
+dispatch at one hundred thousand cases per surface under a
+rotating seed. Five of the eight also carry the cache step:
+`release.yml` per target, `bench.yml` and `mutation-deep.yml`
+under the bench family, `publish.yml` under the package
+family, and `docs.yml` for its book build.
+`verify-published.yml`, `pypi.yml`, and `clean-install.yml`
+carry none; verify-published builds the published crates in
+a scratch project with no workspace lockfile, so the family
+keys do not apply to it.
 
 One operational note. The macOS test leg is occasionally
 cancelled by the runner infrastructure under load, five times
