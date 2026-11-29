@@ -2330,3 +2330,11 @@ the eight beside-CI workflows carrying the
 step. The merge-verdict line and the macOS
 operational note stand unchanged. BJ2 closes
 the programme.
+
+BJ1 outcome: the repair landed at 222fa4cf
+(PR #148), section 14 current with the
+workflow surface it describes.
+
+Programme 45 is complete: BJ1 landed at 222fa4cf
+(PR #148), and this closure record is BJ2. The
+BJ set held one lane and it is closed.

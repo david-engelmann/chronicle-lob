@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 45: section
+  14 stands current, landed at 222fa4cf
+  (PR #148).
 - docs/ARCHITECTURE.md section 14 is brought
   current with the workflow surface: fourteen
   CI jobs, eight workflows beside CI (lane BJ1).
