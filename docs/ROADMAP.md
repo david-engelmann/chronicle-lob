@@ -2294,3 +2294,12 @@ at exactly 120 packages with the single syn
 duplicate (2.0.119 and 3.0.10), unchanged in
 shape since programme 15's pass. BI2 closes
 the programme.
+
+BI1 outcome: the re-audit landed at fc018b8c
+(PR #146), parity confirmed at 0.3.4 with no
+gaps, and the dependency pass stands rejected
+on the record as scoped.
+
+Programme 44 is complete: BI1 landed at fc018b8c
+(PR #146), and this closure record is BI2. The
+BI set held one lane and it is closed.
