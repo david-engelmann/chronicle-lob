@@ -2409,3 +2409,11 @@ SyncPolicy::Always, capture_snapshot_state,
 save_snapshot_with_buffer, and
 recover_from_files with an optional snapshot
 path). BL2 closes the programme.
+
+BL1 outcome: the repair landed at 09b39490
+(PR #152), the quickstart snippet current
+against the API it teaches.
+
+Programme 47 is complete: BL1 landed at 09b39490
+(PR #152), and this closure record is BL2. The
+BL set held one lane and it is closed.
