@@ -2374,3 +2374,11 @@ design-space descriptions, and its
 intentionally-left-out list matches the
 engine's actual command surface. BK2 closes
 the programme.
+
+BK1 outcome: the audit landed at f5021ce0
+(PR #150), both pages faithful with no
+repairs required.
+
+Programme 46 is complete: BK1 landed at f5021ce0
+(PR #150), and this closure record is BK2. The
+BK set held one lane and it is closed.
