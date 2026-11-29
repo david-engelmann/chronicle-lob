@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 46 and records
+  the FAQ and COMPARISON faithfulness audit:
+  both pages faithful, no repairs required
+  (lane BK1).
 - docs/ROADMAP.md closes programme 45: section
   14 stands current, landed at 222fa4cf
   (PR #148).
