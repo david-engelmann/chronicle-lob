@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 49: the
+  small-docs audit is landed, all four
+  documents current, at 9ded6591 (PR #156).
 - docs/ROADMAP.md opens programme 49 and records
   the small-docs currency audit: all four
   documents current, no repairs required
