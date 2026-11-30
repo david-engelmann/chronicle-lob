@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 50: the
+  per-crate README audit is landed, all
+  three faithful, at a3dd8c49 (PR #158).
 - docs/ROADMAP.md opens programme 50 and records
   the per-crate README audit: all three
   faithful, no repairs required (lane BO1).
