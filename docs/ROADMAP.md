@@ -2417,3 +2417,29 @@ against the API it teaches.
 Programme 47 is complete: BL1 landed at 09b39490
 (PR #152), and this closure record is BL2. The
 BL set held one lane and it is closed.
+
+## Programme 48: the BM set (opened 2026-11-29)
+
+The snippet-level audit of the root README and
+the book's CLI-and-Python chapter: programme
+47's lesson, that prose audits pass where
+snippets drift, applied to the remaining code
+blocks a stranger copy-pastes.
+
+### Lane BM1: audit snippets, repair
+
+Two defects found, both in the root README's
+Python block, both repaired here. The block
+called a WalBuilder add_order method; the
+builder's method is add. It passed the book
+spec to verify and replay under a spec
+keyword; the SDK's keyword is config. Both
+checked against the shipped 0.3.4 SDK's own
+signatures. Everything else verified as
+written: the README's Rust block against the
+core API and its shell blocks against the CLI
+flag census, and the chapter's Python and
+shell blocks in full, including the
+WalBuilder start_seq constructor, the add
+keyword set, and read_wal_frames over bytes.
+BM2 closes the programme.

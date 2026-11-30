@@ -152,13 +152,13 @@ spec = cl.BookSpec(max_orders=4096, grid_len=1024, tick_size=1, grid_start_tick=
 wal = Path("session.wal")
 
 builder = cl.WalBuilder()
-builder.add_order(order_id=1, participant=7, side="bid", order_type="limit", price=99, qty=10)
-builder.add_order(order_id=2, participant=8, side="ask", order_type="ioc", price=99, qty=4)
+builder.add(order_id=1, participant=7, side="bid", order_type="limit", price=99, qty=10)
+builder.add(order_id=2, participant=8, side="ask", order_type="ioc", price=99, qty=4)
 builder.write(wal)
 
 frames = cl.read_wal_frames(wal)          # verifies "chronicle-wal/v1\0" CRC32C in pure Python
-verdict = cl.verify(wal, spec=spec)       # drives chronicle-cli verify
-replay = cl.replay(wal, spec=spec)        # parses <seq> <event> records
+verdict = cl.verify(wal, config=spec)       # drives chronicle-cli verify
+replay = cl.replay(wal, config=spec)        # parses <seq> <event> records
 assert verdict.ok and len(frames) == 2
 ```
 
