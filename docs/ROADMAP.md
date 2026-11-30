@@ -2576,3 +2576,11 @@ crates.io, docs.rs, img.shields.io,
 raw.githubusercontent.com, the project Pages
 domain, and pypi.org). BQ2 closes the
 programme.
+
+BQ1 outcome: the audit landed at f62bf006
+(PR #162), clean at 08d85863 with totals
+matching programme 40 exactly.
+
+Programme 52 is complete: BQ1 landed at f62bf006
+(PR #162), and this closure record is BQ2. The
+BQ set held one lane and it is closed.
