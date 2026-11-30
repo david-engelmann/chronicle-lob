@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 48: the
+  README snippet repair is landed at 891fe20d
+  (PR #154).
 - README.md's Python snippet is repaired to
   the shipped SDK: the WalBuilder add method
   and the config keyword (lane BM1).
