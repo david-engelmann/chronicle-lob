@@ -2443,3 +2443,11 @@ shell blocks in full, including the
 WalBuilder start_seq constructor, the add
 keyword set, and read_wal_frames over bytes.
 BM2 closes the programme.
+
+BM1 outcome: the repair landed at 891fe20d
+(PR #154), the README's Python snippet current
+against the shipped SDK it teaches.
+
+Programme 48 is complete: BM1 landed at 891fe20d
+(PR #154), and this closure record is BM2. The
+BM set held one lane and it is closed.
