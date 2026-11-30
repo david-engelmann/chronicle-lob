@@ -2516,3 +2516,11 @@ name-already-taken note matches the registry
 fact programme 46 verified. The dependency
 snippets name the published 0.3 line. BO2
 closes the programme.
+
+BO1 outcome: the audit landed at a3dd8c49
+(PR #158), all three crate READMEs faithful
+with no repairs required.
+
+Programme 50 is complete: BO1 landed at a3dd8c49
+(PR #158), and this closure record is BO2. The
+BO set held one lane and it is closed.
