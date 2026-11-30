@@ -2451,3 +2451,33 @@ against the shipped SDK it teaches.
 Programme 48 is complete: BM1 landed at 891fe20d
 (PR #154), and this closure record is BM2. The
 BM set held one lane and it is closed.
+
+## Programme 49: the BN set (opened 2026-11-30)
+
+The small-docs currency audit: SECURITY.md,
+CONTRIBUTING.md, examples/README.md, and
+docs/README.md, the four short project
+documents no earlier pass had audited as a
+set, checked against the repo's current
+settings, gates, and CI surface.
+
+### Lane BN1: audit the small docs
+
+Verdict: all four documents are current, no
+repairs required. Evidence: SECURITY.md's
+reporting route matches the enabled private
+vulnerability reporting setting, and its
+decoder scope matches INV-WAL-7 and the
+mutation harness volumes. CONTRIBUTING.md's
+gate list and property volumes match the CI
+workflow and the locked decisions, and its
+landing description matches the standing
+practice section 14 records. The examples
+README's claim that CI runs every example
+checks out in ci.yml, which runs both
+top-level drills beside the two diffed Rust
+examples, and its discarded=19 figure matches
+the drill script's own assertions. The docs
+index's rows name real documents and the CLI
+chapter's six subcommands. BN2 closes the
+programme.
