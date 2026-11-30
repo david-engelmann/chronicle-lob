@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 51: the
+  deep mutation rotation is recorded clean
+  at 19901e82 (PR #160).
 - docs/ROADMAP.md opens programme 51 and records
   the deep mutation rotation at ae738e30:
   run 46429345264, seed 70011, 100000 cases,

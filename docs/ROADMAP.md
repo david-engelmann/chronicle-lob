@@ -2545,3 +2545,13 @@ The exercise joins the clean run on record:
 45650240040, 45713933476, 45933787610,
 46098557781, 46193039145, and now 46429345264.
 BP2 closes the programme.
+
+BP1 outcome: the exercise record landed at
+19901e82 (PR #160), the rotation clean at
+seed 70011. The PR's own CI run carried one
+runner-cancelled macOS leg, cured by the
+standing re-run remedy on attempt 2.
+
+Programme 51 is complete: BP1 landed at 19901e82
+(PR #160), and this closure record is BP2. The
+BP set held one lane and it is closed.
