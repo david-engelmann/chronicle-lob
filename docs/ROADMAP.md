@@ -2489,3 +2489,30 @@ no repairs required.
 Programme 49 is complete: BN1 landed at 9ded6591
 (PR #156), and this closure record is BN2. The
 BN set held one lane and it is closed.
+
+## Programme 50: the BO set (opened 2026-11-30)
+
+The per-crate README audit: the three crate
+READMEs, whose prose no pass had audited since
+before the launch reworked them, checked
+against the source and the CLI census.
+
+### Lane BO1: audit the crate READMEs
+
+Verdict: all three READMEs are faithful, no
+repairs required. Evidence: every helper the
+core README names resolves on Book (get_order,
+contains_order, spread, level_at, orders_at,
+and free_order_count, the last a const fn in
+the book module); the wal README's surface
+resolves in full (the WalSink trait,
+SyncPolicy::Never beside Always and
+OnSnapshot, scan_reader_with and
+recover_from_reader, the 8 KiB streaming
+claim); the CLI README's six subcommands and
+its every-subcommand seed claim match the
+programme 44 flag census, and its
+name-already-taken note matches the registry
+fact programme 46 verified. The dependency
+snippets name the published 0.3 line. BO2
+closes the programme.
