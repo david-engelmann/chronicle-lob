@@ -2524,3 +2524,24 @@ with no repairs required.
 Programme 50 is complete: BO1 landed at a3dd8c49
 (PR #158), and this closure record is BO2. The
 BO set held one lane and it is closed.
+
+## Programme 51: the BP set (opened 2026-11-30)
+
+The deep mutation rotation at current main,
+the standing exercise in the post-launch
+rotation.
+
+### Lane BP1: run the deep exercise
+
+Dispatch run 46429345264 at ae738e30
+(run_number 11) completed success, verified
+from the job log (job 141884625783): seed in
+force 70011, CHRONICLE_MUTATION_CASES 100000,
+and the suite's closing line reads 15 tests
+passed, 0 failed. No panic, no accepted
+malformed record, no convicted valid record.
+The exercise joins the clean run on record:
+44174348705, 44196756726, 45534405839,
+45650240040, 45713933476, 45933787610,
+46098557781, 46193039145, and now 46429345264.
+BP2 closes the programme.
