@@ -28,6 +28,33 @@
 
 `chronicle-lob` prices one instrument on an exact integer tick grid with strict price-time (FIFO) priority. Every capacity bound is fixed at `Book::new`, steady-state matching performs **zero heap allocations** (`INV-ALLOC-1`), `chronicle-core` depends only on the Rust standard library with `#![forbid(unsafe_code)]`, and identical command streams produce byte-identical execution events, WAL frames, and snapshots across platforms (`INV-DET-1`).
 
+## A first run from a clone
+
+This run writes five commands to a log as they are applied to a live book, takes a snapshot after the third, recovers the book from the snapshot and the log, then checkpoints and recovers again across the new seam. Every temporary file lives in a scratch directory that the example removes before it exits.
+
+```sh
+git clone https://github.com/david-engelmann/chronicle-lob
+cd chronicle-lob
+cargo run -q --locked -p chronicle-wal --example wal_recovery
+```
+
+The output, captured from a clean clone. CI diffs it against [`wal_recovery.expected.txt`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-wal/examples/wal_recovery.expected.txt) on every pull request and every push to main.
+
+```text
+wrote: session.wal session.snapshot
+snapshot: last_included_seq=3 live_orders=2
+recovery: frames_skipped=3 frames_applied=2 discarded=0 last_recovered_seq=5
+recovered: live_orders=1 best_bid=99 best_ask=none
+live: live_orders=1 best_bid=99 best_ask=none
+match: yes
+checkpoint: last_included_seq=5 live_orders=1 archived=session-checkpoint.wal.archive-5
+continued: live_orders=2 best_bid=99 best_ask=none
+recovered-after-checkpoint: live_orders=2 best_bid=99 best_ask=none
+match: yes
+```
+
+Each `match: yes` line compares the recovered book with the book that never stopped. [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) holds the crash drill and the Python SDK session.
+
 ---
 
 ## Embed in Rust
