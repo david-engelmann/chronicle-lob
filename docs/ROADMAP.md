@@ -2481,3 +2481,11 @@ the drill script's own assertions. The docs
 index's rows name real documents and the CLI
 chapter's six subcommands. BN2 closes the
 programme.
+
+BN1 outcome: the audit landed at 9ded6591
+(PR #156), all four documents current with
+no repairs required.
+
+Programme 49 is complete: BN1 landed at 9ded6591
+(PR #156), and this closure record is BN2. The
+BN set held one lane and it is closed.
