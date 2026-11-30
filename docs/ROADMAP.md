@@ -2555,3 +2555,24 @@ standing re-run remedy on attempt 2.
 Programme 51 is complete: BP1 landed at 19901e82
 (PR #160), and this closure record is BP2. The
 BP set held one lane and it is closed.
+
+## Programme 52: the BQ set (opened 2026-11-30)
+
+The links audit rotation, run on programme
+40's staged-tree method over the current
+tree, re-verifying the surfaces the snippet
+repair programmes edited.
+
+### Lane BQ1: run the links audit
+
+Verdict: clean. Audit at 08d85863: 27
+markdown files, 61 relative references, 19
+resolving only through the docs workflow's
+staging step, zero broken. The reference
+totals match programme 40's pass exactly.
+External references stay confined to the
+project's own surfaces (github.com,
+crates.io, docs.rs, img.shields.io,
+raw.githubusercontent.com, the project Pages
+domain, and pypi.org). BQ2 closes the
+programme.
