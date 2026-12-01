@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 58 and records
+  the links audit rotation: clean at
+  10d060de, 61 references, zero broken
+  (lane BW1).
 - docs/ROADMAP.md closes programme 57: the
   deep mutation rotation is landed, the
   exercise clean, at 54313eb0 (PR #177).
