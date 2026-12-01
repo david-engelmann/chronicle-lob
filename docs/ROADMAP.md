@@ -2693,3 +2693,11 @@ The standing asymmetries stand: the SDK
 adds WalBuilder, crc32c, and the decoders,
 and the CLI's bench --json flag has no SDK
 counterpart. BU2 closes the programme.
+
+BU1 outcome: the re-audit landed at d1005c54
+(PR #172), parity holding at the shipped
+0.3.4 with no gaps.
+
+Programme 56 is complete: BU1 landed at d1005c54
+(PR #172), and this closure record is BU2. The
+BU set held one lane and it is closed.
