@@ -2670,3 +2670,26 @@ nine names classified.
 Programme 55 is complete: BT1 landed at ab725fe3
 (PR #169), and this closure record is BT2. The
 BT set held one lane and it is closed.
+
+## Programme 56: the BU set (opened 2026-12-01)
+
+The SDK surface-parity re-audit rotation,
+last run as programme 44 at the shipped
+0.3.4.
+
+### Lane BU1: re-audit the parity
+
+Verdict: parity holds, no gaps. The audit
+ran against the shipped 0.3.4 SDK on
+programme 44's method (static signature
+comparison): six subcommands against six
+functions; the five book-config flags
+against BookSpec's five fields (max_orders,
+grid_len, tick_size, grid_start_tick,
+default_stp); WalBuilder's seven methods as
+recorded, add and not add_order among them;
+the pure-Python decoders and crc32c present.
+The standing asymmetries stand: the SDK
+adds WalBuilder, crc32c, and the decoders,
+and the CLI's bench --json flag has no SDK
+counterpart. BU2 closes the programme.
