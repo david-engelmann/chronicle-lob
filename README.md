@@ -120,7 +120,7 @@ pip install chronicle-lob
 
 ---
 
-## Memory Layout: Bitmaps, Lookup Table, and SoA Arena
+## Memory Layout, Bitmaps, Lookup Table, and SoA Arena
 
 <p align="center">
   <picture>
@@ -129,12 +129,12 @@ pip install chronicle-lob
   </picture>
 </p>
 
-Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that allocates nodes and chases pointers on bursts, `chronicle-core::Book` pairs three preallocated structures:
+Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that allocates nodes and chases pointers on bursts, `chronicle-core::Book` pairs three preallocated structures with an atomic preflight.
 
 1. **64-ary hierarchical active-tick bitmaps (`bitmap.rs`).** Separate bid and ask hierarchies summarize active grid indices in 64-bit words up to a single root `u64` (depth `<= 4` for `grid_len <= 2^22`). Best ask (`trailing_zeros`), best bid (`ilog2`), and L2 neighbour walks (`lowest_above` / `highest_below`) complete in `O(bitmap depth)` word operations regardless of grid sparsity (`INV-BITMAP-1`).
 2. **Open-addressed `OrderId` lookup with Knuth Algorithm R (`lookup.rs`).** A fixed power-of-two table (`capacity >= 2 * max_orders`, load factor `<= 50%`) hashes `OrderId` via a fixed `SplitMix64` finalizer and deletes entries by backward shift rather than tombstones, so lookup never degrades across long cancel/add churn (`INV-LOOKUP-1..3`). Every slot dereference checks `lookup.gen == arena.generation[slot]` (`INV-ARENA-3`) to eliminate stale-handle ABA bugs without `unsafe`.
-3. **Struct-of-arrays order arena (`arena.rs`).** Parallel `Vec` columns (`qty`, `next`, `side`, `state`, `prev`, `order_id`, `participant`, `price_idx`, `generation`) are sized once to `max_orders`. During an incoming sweep, only the hot columns (`qty`, `next`, `side`) stream through 64-byte cache lines; released slots are zeroed before re-entering the intrusive LIFO free list (`INV-ARENA-2`).
-4. **Three-phase atomic preflight (`book.rs`).** Every mutating command (`add_order`, `amend_order`, `cancel_order`, `cancel_by_participant`) validates tick alignment, capacity, STP-adjusted `Fok` executable quantity (`INV-ORD-1`), `PostOnly` crossing (`INV-ORD-2`), and worst-case `EventBuffer` headroom before mutating state. Any error leaves the book and `seq` bit-identical (`INV-ORD-4`, `INV-EVENT-1`). Quantity reductions via `amend_order` preserve FIFO queue priority (`INV-AMEND-1`); price changes or size increases move to the level tail (`INV-AMEND-2`).
+3. **Struct-of-arrays order arena (`arena.rs`).** Parallel `Vec` columns (`qty`, `next`, `side`, `state`, `prev`, `order_id`, `participant`, `price_idx`, `generation`) are sized once to `max_orders`. During an incoming sweep, only the hot columns (`qty`, `next`, `side`) stream through 64-byte cache lines. Released slots are zeroed before re-entering the intrusive LIFO free list (`INV-ARENA-2`).
+4. **Three-phase atomic preflight (`book.rs`).** Every mutating command (`add_order`, `amend_order`, `cancel_order`, `cancel_by_participant`) validates tick alignment, capacity, STP-adjusted `Fok` executable quantity (`INV-ORD-1`), `PostOnly` crossing (`INV-ORD-2`), and worst-case `EventBuffer` headroom before mutating state. Any error leaves the book and `seq` bit-identical (`INV-ORD-4`, `INV-EVENT-1`). Quantity reductions via `amend_order` preserve FIFO queue priority (`INV-AMEND-1`). Price changes or size increases move to the level tail (`INV-AMEND-2`).
 
 ---
 
@@ -147,11 +147,11 @@ Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that al
   </picture>
 </p>
 
-`chronicle-wal` persists accepted commands (never rejected attempts or derived events) and structural book snapshots:
+`chronicle-wal` persists accepted commands (never rejected attempts or derived events) and structural book snapshots.
 
 - **Domain-separated Castagnoli CRC32C.** Every `CWAL` v1 frame hashes `"chronicle-wal/v1\0" || header[0..28] || payload`, and every `CSNP` v1 snapshot hashes `"chronicle-snapshot/v1\0" || header_and_body`, preventing cross-file or cross-version validation collisions (`INV-WAL-3`).
 - **Verbatim structural snapshots.** `CSNP` v1 persists slot generations, `free_list_head`, every free-slot LIFO link, level headers, and live arena records via `.tmp -> sync_all -> rename -> parent dir sync` (`INV-SNAP-2`). Because exact slot assignment and LIFO free-list order are preserved, post-restore mass cancels (`cancel_by_participant`) emit identical event ordering to an uninterrupted process (`INV-SNAP-3`).
-- **Sharp crash-boundary vs corruption rules.** `scan_reader_with` and `recover_from_reader` stream multi-gigabyte logs in ~8 KiB of buffer space. A truncated trailing frame whose present fixed bytes match a valid `CWAL` v1 header prefix is classified as a clean crash tail (`discarded=N`, exit `0`); a wrong fixed byte, nonzero reserved field, CRC mismatch, or sequence gap fails with a typed `CorruptWalRecord` or `WalSequenceGap` carrying the exact byte offset (`INV-WAL-2`, exit `1`).
+- **Sharp crash-boundary vs corruption rules.** `scan_reader_with` and `recover_from_reader` stream multi-gigabyte logs in ~8 KiB of buffer space. A truncated trailing frame whose present fixed bytes match a valid `CWAL` v1 header prefix is classified as a clean crash tail (`discarded=N`, exit `0`). A wrong fixed byte, nonzero reserved field, CRC mismatch, or sequence gap fails with a typed `CorruptWalRecord` or `WalSequenceGap` carrying the exact byte offset (`INV-WAL-2`, exit `1`).
 
 ### Operator CLI & Pure-Python Binary Codecs
 
@@ -169,7 +169,7 @@ chronicle-cli checkpoint --wal session.wal --snapshot session.snap --out session
 chronicle-cli bench --ops 100000 --seed 42 --json
 ```
 
-The `chronicle_lob` Python package includes zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 codecs alongside typed CLI wrappers:
+The `chronicle_lob` Python package includes zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 codecs alongside typed CLI wrappers.
 
 ```python
 from pathlib import Path
@@ -193,7 +193,7 @@ assert verdict.ok and len(frames) == 2
 
 ## Verification & Differential Oracles
 
-Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) is enforced in CI on Linux, macOS, and Windows:
+Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) is enforced in CI on Linux, macOS, and Windows.
 
 - **Steady-state zero-allocation proof (`alloc_proof.rs`).** A counting global allocator runs `1,000,000` mixed adds, matches, amends, cancels, depth snapshots, and `EventBuffer` drains after `Book::new` and asserts `0` allocations and `0` bytes (`INV-ALLOC-1..3`).
 - **Dual-seed differential `ReferenceBook` sweeps.** `10,000 x 2` seeded `proptest` command sequences compare `chronicle-core::Book` event-for-event and level-for-level against an independent `BTreeMap` + `VecDeque` oracle (`INV-BOOK-1..5`).
@@ -212,9 +212,17 @@ Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chr
 | [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `replay`, `snapshot`, `checkpoint`, `bench`, `completions`). |
 | [`chronicle-lob`](https://pypi.org/project/chronicle-lob/) | [PyPI](https://pypi.org/project/chronicle-lob/) | Pure-Python `CWAL` / `CSNP` binary codecs and typed `chronicle-cli` SDK. |
 
-- **Specifications:** [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) · [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) · [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md)
-- **Guides & Context:** [Published Documentation Book](https://david-engelmann.github.io/chronicle-lob/) · [`docs/COMPARISON.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) · [`AGENTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/AGENTS.md)
-- **Project Policies:** [`SECURITY.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/SECURITY.md) · [`CONTRIBUTING.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/CONTRIBUTING.md) · [`CHANGELOG.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/CHANGELOG.md)
+- **Specifications.** [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) · [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) · [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md)
+- **Guides & Context.** [Published Documentation Book](https://david-engelmann.github.io/chronicle-lob/) · [`docs/COMPARISON.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) · [`AGENTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/AGENTS.md)
+- **Project Policies.** [`SECURITY.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/SECURITY.md) · [`CONTRIBUTING.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/CONTRIBUTING.md) · [`CHANGELOG.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/CHANGELOG.md)
+
+## Related projects
+
+Other open source repositories by the same author.
+
+- [simraft-kv](https://github.com/david-engelmann/simraft-kv) is a sans-I/O Raft replicated key-value store with deterministic simulation testing.
+- [telorama](https://github.com/david-engelmann/telorama) renders validated OpenTelemetry scene specs into deterministic diagrams.
+- [wyrd-ai](https://github.com/david-engelmann/wyrd-ai) is a Rust-first benchmark for data poisoning across pre-training, post-training, knowledge bases, and graphs.
 
 ## License
 
