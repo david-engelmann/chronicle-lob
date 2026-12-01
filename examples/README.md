@@ -22,6 +22,13 @@ python3 examples/market_session_and_replay.py
 sh examples/crash_recovery_drill.sh
 ```
 
+Each drill asserts its own results and prints one summary line when every check passes. The standard output, captured from a clean clone.
+
+```text
+session ok: frames=7 raw_bytes=472 snapshot_bytes=13948 trades=2 post_seam_seq=8
+crash recovery drill ok: discarded=19 corrupt_exit=1 checkpoint_seq=4 bench_ops=1000
+```
+
 ## Crate-level Rust examples (`crates/*/examples/`)
 
 The Rust workspace crates also include standalone examples whose `stdout` is diff-checked against pinned `.expected.txt` files in CI:
@@ -34,4 +41,52 @@ cargo run --locked -p chronicle-core --example book_session
 # Live book + WAL append, mid-session snapshot, streaming recovery,
 # verified checkpoint archive, and recovery across the checkpoint seam:
 cargo run --locked -p chronicle-wal --example wal_recovery
+```
+
+The standard output of `book_session`, captured from a clean clone and identical to [`book_session.expected.txt`](../crates/chronicle-core/examples/book_session.expected.txt).
+
+```text
+1 accepted order=1
+2 accepted order=2
+3 trade maker=1 taker=3 price=100 qty=4
+3 filled order=3
+4 amended order=1 price=99 qty=6
+5 cancelled order=2 reason=requested
+6 accepted order=4
+7 trade maker=4 taker=5 price=105 qty=20
+7 filled order=4
+7 expired order=5 remaining=5
+8 accepted order=6
+rejected order=7: post-only order at price 105 would cross the opposite best price 106
+9 trade maker=6 taker=8 price=106 qty=5
+9 filled order=6
+9 filled order=8
+rejected order=9: fill-or-kill order requested 50 but only 0 is executable
+10 accepted order=10
+11 cancelled order=10 reason=self-trade-prevention
+11 accepted order=11
+12 trade maker=11 taker=12 price=100 qty=4
+12 filled order=11
+12 accepted order=12
+13 self-trade-prevented order=13
+14 cancelled order=12 reason=self-trade-prevention
+14 self-trade-prevented order=14
+summary: live_orders=1
+summary: best_bid=99 qty=6
+summary: best_ask=none
+```
+
+The standard output of `wal_recovery`, identical to [`wal_recovery.expected.txt`](../crates/chronicle-wal/examples/wal_recovery.expected.txt).
+
+```text
+wrote: session.wal session.snapshot
+snapshot: last_included_seq=3 live_orders=2
+recovery: frames_skipped=3 frames_applied=2 discarded=0 last_recovered_seq=5
+recovered: live_orders=1 best_bid=99 best_ask=none
+live: live_orders=1 best_bid=99 best_ask=none
+match: yes
+checkpoint: last_included_seq=5 live_orders=1 archived=session-checkpoint.wal.archive-5
+continued: live_orders=2 best_bid=99 best_ask=none
+recovered-after-checkpoint: live_orders=2 best_bid=99 best_ask=none
+match: yes
 ```
