@@ -2726,3 +2726,21 @@ seed 70012.
 Programme 57 is complete: BV1 landed at 54313eb0
 (PR #177), and this closure record is BV2. The
 BV set held one lane and it is closed.
+
+## Programme 58: the BW set (opened 2026-12-01)
+
+The links audit rotation, last run as
+programme 52.
+
+### Lane BW1: re-run the links audit
+
+Verdict: clean. The audit ran at 10d060de
+on programme 52's staged-tree method: 27
+markdown files, 61 relative references, 19
+resolving only through the docs workflow's
+staging step, and zero broken, the totals
+matching programmes 40 and 52 exactly. The
+external references stay confined to the
+project's own surfaces; the github.com
+count rose with the README's new sections.
+BW2 closes the programme.
