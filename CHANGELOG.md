@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 56: the
+  SDK parity re-audit is landed, parity
+  holding, at d1005c54 (PR #172).
 - docs/ROADMAP.md opens programme 56 and records
   the SDK surface-parity re-audit at 0.3.4:
   parity holds, no gaps (lane BU1).
