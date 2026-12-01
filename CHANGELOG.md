@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 57 and records
+  the deep mutation rotation: run 46650117057
+  clean at seed 70012, 100000 cases, 15 tests
+  (lane BV1).
 - docs/ROADMAP.md closes programme 56: the
   SDK parity re-audit is landed, parity
   holding, at d1005c54 (PR #172).
