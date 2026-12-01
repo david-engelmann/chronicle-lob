@@ -2612,3 +2612,22 @@ with its captured output byte-identical.
 Programme 53 is complete: BR1 landed at 68d1f584
 (PR #165), and this closure record is BR2. The
 BR set held one lane and it is closed.
+
+## Programme 54: the BS set (opened 2026-11-30)
+
+The PERFORMANCE refresh rotation, the
+stalest item in the post-launch rotation.
+
+### Lane BS1: refresh the baseline
+
+Bench dispatch run 46565506720 at b916ecea
+completed success (criterion job
+142363292749). The figures are recorded in
+docs/PERFORMANCE.md as the programme 54
+section: add 36.05 ns, cancel 18.71 ns,
+wal_append 2.4006 GiB/s, recovery 1.0448
+GiB/s, snapshot round trip 1.96 ms. No core
+code has changed since the programme 42
+pass, so the section claims no performance
+verdict across passes. BS2 closes the
+programme.

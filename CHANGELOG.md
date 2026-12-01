@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/PERFORMANCE.md records the programme 54
+  refresh (run 46565506720 at b916ecea) and
+  docs/ROADMAP.md opens the programme
+  (lane BS1).
 - docs/ROADMAP.md closes programme 53: the
   post-Grokbot README audit is landed,
   the section faithful, at 68d1f584

@@ -316,6 +316,32 @@ pass; the figures are recorded as the current
 baseline, and no performance verdict is claimed
 across passes.
 
+## Programme 54 pass of 2026-11-30 (BS1)
+
+Bench dispatch run 46565506720 at b916ecea
+(criterion job 142363292749), slope point
+estimates, per-element values derived from
+throughput where the bench measures a batch.
+
+| Benchmark | Time | Throughput |
+| --- | --- | --- |
+| add | 36.05 ns | 27.741 Melem/s |
+| cancel | 18.71 ns | 53.456 Melem/s |
+| best_bid_ask | 10.13 ns | 98.751 Melem/s |
+| amend | 22.14 ns | 45.163 Melem/s |
+| mass cancel | 62.28 ns/order (49.82 us/call, batch of 800) | 16.058 Melem/s |
+| sweep | 18.46 us | 32.498 Melem/s |
+| depth | 442.71 ns | 225.88 Melem/s |
+| wal_append | 27.93 ns/frame | 2.4006 GiB/s |
+| recovery | 320.90 us | 1.0448 GiB/s |
+| recovery from reader | 336.28 us | 1021.0 MiB/s |
+| snapshot round trip | 1.96 ms | 460.08 MiB/s |
+
+No core code has changed since the
+programme 42 pass, so no performance verdict
+is claimed across passes; the figures stand
+as the current runner's record.
+
 ## Refreshing the baseline
 
 Dispatch the benchmarks workflow (.github/workflows/bench.yml)
