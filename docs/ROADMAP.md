@@ -2604,3 +2604,11 @@ locked flag; its claim that CI diffs the
 output against that file on every pull
 request and push matches the examples jobs
 in ci.yml. BR2 closes the programme.
+
+BR1 outcome: the audit landed at 68d1f584
+(PR #165), the first-run section faithful
+with its captured output byte-identical.
+
+Programme 53 is complete: BR1 landed at 68d1f584
+(PR #165), and this closure record is BR2. The
+BR set held one lane and it is closed.
