@@ -2701,3 +2701,20 @@ BU1 outcome: the re-audit landed at d1005c54
 Programme 56 is complete: BU1 landed at d1005c54
 (PR #172), and this closure record is BU2. The
 BU set held one lane and it is closed.
+
+## Programme 57: the BV set (opened 2026-12-01)
+
+The deep mutation rotation, last run as
+programme 51.
+
+### Lane BV1: run the deep exercise
+
+Exercise CLEAN. Dispatch run 46650117057
+at 58803e4d (run number 12) completed
+success, verified from the job log (job
+142651733386): the seed in force was 70012,
+CHRONICLE_MUTATION_CASES stood at 100000,
+and the suite closed at 15 passed and 0
+failed. No panic, no accepted malformed
+record, no convicted valid record. BV2
+closes the programme.
