@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 54: the
+  PERFORMANCE refresh is landed at
+  d12d8665 (PR #167).
 - docs/PERFORMANCE.md records the programme 54
   refresh (run 46565506720 at b916ecea) and
   docs/ROADMAP.md opens the programme
