@@ -2718,3 +2718,11 @@ and the suite closed at 15 passed and 0
 failed. No panic, no accepted malformed
 record, no convicted valid record. BV2
 closes the programme.
+
+BV1 outcome: the rotation record landed at
+54313eb0 (PR #177), the exercise clean at
+seed 70012.
+
+Programme 57 is complete: BV1 landed at 54313eb0
+(PR #177), and this closure record is BV2. The
+BV set held one lane and it is closed.
