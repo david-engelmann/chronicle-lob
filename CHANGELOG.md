@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 53 and records
+  the post-Grokbot README audit: the
+  first-run section faithful, its captured
+  output byte-identical (lane BR1).
 - docs/ROADMAP.md closes programme 52: the
   links audit is recorded clean at
   f62bf006 (PR #162).
