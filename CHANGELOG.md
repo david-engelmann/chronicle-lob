@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 55: the
+  INVARIANTS re-audit is landed, the
+  matrix sound, at ab725fe3 (PR #169).
 - docs/ROADMAP.md opens programme 55 and records
   the INVARIANTS traceability re-audit:
   the matrix sound, the same nine names

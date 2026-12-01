@@ -2662,3 +2662,11 @@ whose absence from the sources is the
 determinism invariant holding, plus the two
 path fragments (crates, src). BT2 closes
 the programme.
+
+BT1 outcome: the re-audit landed at ab725fe3
+(PR #169), the matrix sound with the same
+nine names classified.
+
+Programme 55 is complete: BT1 landed at ab725fe3
+(PR #169), and this closure record is BT2. The
+BT set held one lane and it is closed.
