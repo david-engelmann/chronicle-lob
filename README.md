@@ -57,6 +57,21 @@ Each `match: yes` line compares the recovered book with the book that never stop
 
 ---
 
+## Scope
+
+One `Book` prices one instrument on one tick grid. The table below lists what the workspace ships and what it leaves to other layers, following [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) section 1 and the non-goals in [`docs/COMPARISON.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/COMPARISON.md).
+
+| In scope | Left to other layers |
+| --- | --- |
+| Price-time (FIFO) matching on an exact integer tick grid, with `Limit`, `Ioc`, `Fok` and `PostOnly` orders | Network sockets and exchange gateways such as FIX, SBE, OUCH or ITCH |
+| Self-trade prevention with `CancelIncoming`, `CancelResting` and `CancelBoth` | Several instruments in one book, routing, and cross-margin risk |
+| Add, amend, cancel and cancel-by-participant commands that apply atomically or not at all | Internal threads, async runtimes and wall-clock timers, so the caller expires orders with explicit `cancel_order` calls |
+| A `CWAL` v1 write-ahead log, atomic `CSNP` v1 snapshots and bounded-memory crash recovery | Persistence formats other than `CWAL` v1 and `CSNP` v1 |
+| CRC32C checks that catch torn writes and accidental corruption | Cryptographic signing or encryption, which belong at the storage or archive layer |
+| The `chronicle-cli` operator tool and the `chronicle_lob` Python SDK | Market data distribution |
+
+---
+
 ## Embed in Rust
 
 ```toml
