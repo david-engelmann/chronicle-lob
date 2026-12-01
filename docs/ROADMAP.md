@@ -2631,3 +2631,12 @@ code has changed since the programme 42
 pass, so the section claims no performance
 verdict across passes. BS2 closes the
 programme.
+
+BS1 outcome: the refresh landed at d12d8665
+(PR #167), the figures standing in
+docs/PERFORMANCE.md as the programme 54
+section.
+
+Programme 54 is complete: BS1 landed at d12d8665
+(PR #167), and this closure record is BS2. The
+BS set held one lane and it is closed.
