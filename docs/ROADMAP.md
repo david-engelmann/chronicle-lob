@@ -2640,3 +2640,25 @@ section.
 Programme 54 is complete: BS1 landed at d12d8665
 (PR #167), and this closure record is BS2. The
 BS set held one lane and it is closed.
+
+## Programme 55: the BT set (opened 2026-12-01)
+
+The INVARIANTS traceability re-audit
+rotation, last run as programme 43.
+
+### Lane BT1: re-audit the matrix
+
+Verdict: the matrix is sound, no repairs
+required. The audit ran at 0a96d781 on
+programme 43's method: 53 INV rows, all
+unique; the candidate names extracted from
+the matrix rows were resolved against the
+crates' Rust sources, and the names that do
+not resolve are the same nine programmes 33
+and 43 classified: the seven prohibited
+constructs (HashMap, HashSet, DefaultHasher,
+RandomState, SystemTime, Instant, thread_rng),
+whose absence from the sources is the
+determinism invariant holding, plus the two
+path fragments (crates, src). BT2 closes
+the programme.
