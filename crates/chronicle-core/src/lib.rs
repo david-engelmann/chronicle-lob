@@ -1,8 +1,9 @@
 //! chronicle-core: a single-threaded, deterministic limit order book and
 //! matching engine with zero steady-state heap allocation.
 //!
-//! The design contract is `docs/ARCHITECTURE.md` in the repository. The
-//! short version:
+//! The design contract is [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md)
+//! in the repository, and the invariants the engine maintains are listed
+//! in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md). The short version:
 //!
 //! - Orders live in a fixed-capacity struct-of-arrays arena and are
 //!   named only by [`OrderId`]. Raw slot handles never leave this crate.
@@ -19,6 +20,45 @@
 //! This crate is strictly std-only, forbids unsafe code, reads no clock,
 //! and uses no process-seeded randomness. It is the deterministic core
 //! that `chronicle-wal` persists and `chronicle-cli` drives.
+//!
+//! # Example
+//!
+//! Build a book, rest a bid, read it back, and cancel it. Execution
+//! events land in the caller-owned [`EventBuffer`].
+//!
+//! ```
+//! use chronicle_core::{
+//!     Book, BookConfig, EventBuffer, ExecutionEvent, OrderId, OrderType,
+//!     ParticipantId, Side, StpPolicy,
+//! };
+//!
+//! let mut book = Book::new(BookConfig {
+//!     max_orders: 1024,
+//!     grid_len: 4096,
+//!     tick_size: 1,
+//!     grid_start_tick: 1,
+//!     default_stp: StpPolicy::CancelIncoming,
+//! })?;
+//! let mut storage: Vec<ExecutionEvent> = Vec::with_capacity(64);
+//! let mut events = EventBuffer::new(&mut storage);
+//!
+//! book.add_order(
+//!     OrderId(1),
+//!     ParticipantId(7),
+//!     Side::Bid,
+//!     OrderType::Limit,
+//!     100,
+//!     10,
+//!     None,
+//!     &mut events,
+//! )?;
+//! assert_eq!(book.get_order(OrderId(1)).map(|o| o.qty), Some(10));
+//! events.clear();
+//!
+//! book.cancel_order(OrderId(1), &mut events)?;
+//! assert_eq!(book.live_order_count(), 0);
+//! # Ok::<(), chronicle_core::BookError>(())
+//! ```
 #![forbid(unsafe_code)]
 
 pub(crate) mod arena;
