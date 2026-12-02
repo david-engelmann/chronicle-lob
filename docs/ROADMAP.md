@@ -2751,3 +2751,26 @@ BW1 outcome: the audit landed at e1a3b498
 Programme 58 is complete: BW1 landed at e1a3b498
 (PR #180), and this closure record is BW2. The
 BW set held one lane and it is closed.
+
+## Programme 59: the BX set (opened 2026-12-01)
+
+The full README re-audit, covering the
+sections the three Grokbot landings added
+since programme 48's snippet pass.
+
+### Lane BX1: re-audit the whole README
+
+Verdict: the README is faithful in full, no
+repairs required. Evidence: the first-run
+section's captured output still compares
+byte-identical to wal_recovery.expected.txt;
+programme 48's Python block repairs stand
+intact (builder.add, the config keyword, no
+add_order); the Related projects lines are
+plain mechanism lines that match each named
+repository's own description (simraft-kv,
+telorama, wyrd-ai, read from the registry
+side); the Scope table follows the two
+documents it cites, ARCHITECTURE section 1
+and COMPARISON's non-goals. BX2 closes the
+programme.
