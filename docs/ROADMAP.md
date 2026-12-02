@@ -2781,3 +2781,25 @@ BX1 outcome: the audit landed at 30419f72
 Programme 59 is complete: BX1 landed at 30419f72
 (PR #183), and this closure record is BX2. The
 BX set held one lane and it is closed.
+
+## Programme 60: the BY set (opened 2026-12-02)
+
+The examples README and per-crate README
+re-audit, covering the captured outputs the
+Grokbot landing added to the examples page.
+
+### Lane BY1: re-audit the examples and crate READMEs
+
+Verdict: faithful, no repairs required.
+Evidence: both captured output blocks the
+Grokbot landing added to examples/README.md
+compare byte-identical to their pinned
+files, book_session.expected.txt (28 lines)
+and wal_recovery.expected.txt (10 lines),
+checked line by line from this seat. The
+drill summary lines stand unchanged since
+programme 49's audit and are exercised by
+the examples jobs in CI. The per-crate
+READMEs stand untouched since programme
+50's audit, with no API change since. BY2
+closes the programme.
