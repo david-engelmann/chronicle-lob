@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 59: the
+  README re-audit is landed, faithful in
+  full, at 30419f72 (PR #183).
 - docs/ROADMAP.md opens programme 59 and records
   the full README re-audit: faithful in
   full, the Grokbot sections included
