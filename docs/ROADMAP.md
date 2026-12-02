@@ -2744,3 +2744,10 @@ external references stay confined to the
 project's own surfaces; the github.com
 count rose with the README's new sections.
 BW2 closes the programme.
+
+BW1 outcome: the audit landed at e1a3b498
+(PR #180), clean with zero broken references.
+
+Programme 58 is complete: BW1 landed at e1a3b498
+(PR #180), and this closure record is BW2. The
+BW set held one lane and it is closed.
