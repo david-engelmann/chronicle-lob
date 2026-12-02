@@ -2831,3 +2831,10 @@ round trip 2.19 ms. No core code has changed
 since the programme 42 pass, documentation
 comments aside, so no verdict is claimed
 across passes. BZ2 closes the programme.
+
+BZ1 outcome: the refresh landed at 9435a570
+(PR #188), the programme 61 figures recorded.
+
+Programme 61 is complete: BZ1 landed at 9435a570
+(PR #188), and this closure record is BZ2. The
+BZ set held one lane and it is closed.
