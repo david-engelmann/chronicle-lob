@@ -2774,3 +2774,10 @@ side); the Scope table follows the two
 documents it cites, ARCHITECTURE section 1
 and COMPARISON's non-goals. BX2 closes the
 programme.
+
+BX1 outcome: the audit landed at 30419f72
+(PR #183), the README faithful in full.
+
+Programme 59 is complete: BX1 landed at 30419f72
+(PR #183), and this closure record is BX2. The
+BX set held one lane and it is closed.
