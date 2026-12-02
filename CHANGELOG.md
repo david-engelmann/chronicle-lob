@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md closes programme 60: the
+  examples and crate README re-audit is
+  landed, faithful, at cbf65c85
+  (PR #186).
 - docs/ROADMAP.md opens programme 60 and records
   the examples and crate README re-audit:
   faithful, captured outputs identical
