@@ -2838,3 +2838,25 @@ BZ1 outcome: the refresh landed at 9435a570
 Programme 61 is complete: BZ1 landed at 9435a570
 (PR #188), and this closure record is BZ2. The
 BZ set held one lane and it is closed.
+
+## Programme 62: the CA set (opened 2026-12-02)
+
+The INVARIANTS re-audit rotation, last run
+as programme 55.
+
+### Lane CA1: re-audit the INVARIANTS matrix
+
+Verdict: the matrix is sound, no repairs
+required. The audit ran at 9435a570 on
+programme 55's method: 53 INV rows, all
+unique; candidate names extracted from the
+matrix rows resolved against the crates'
+Rust sources; the unresolved set is exactly
+the same nine programmes 33, 43, and 55
+classified, the seven prohibited determinism
+constructs (HashMap, HashSet, DefaultHasher,
+RandomState, SystemTime, Instant,
+thread_rng), whose absence from the sources
+is the determinism invariant holding, plus
+the two path fragments (crates, src). CA2
+closes the programme.
