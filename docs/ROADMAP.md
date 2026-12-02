@@ -2803,3 +2803,10 @@ the examples jobs in CI. The per-crate
 READMEs stand untouched since programme
 50's audit, with no API change since. BY2
 closes the programme.
+
+BY1 outcome: the audit landed at cbf65c85
+(PR #186), faithful with no repairs.
+
+Programme 60 is complete: BY1 landed at cbf65c85
+(PR #186), and this closure record is BY2. The
+BY set held one lane and it is closed.
