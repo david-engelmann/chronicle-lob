@@ -68,6 +68,9 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/PERFORMANCE.md records the programme
+  61 bench pass and docs/ROADMAP.md opens
+  programme 61 (lane BZ1).
 - docs/ROADMAP.md closes programme 60: the
   examples and crate README re-audit is
   landed, faithful, at cbf65c85

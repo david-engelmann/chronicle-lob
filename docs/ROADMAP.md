@@ -2810,3 +2810,24 @@ BY1 outcome: the audit landed at cbf65c85
 Programme 60 is complete: BY1 landed at cbf65c85
 (PR #186), and this closure record is BY2. The
 BY set held one lane and it is closed.
+
+## Programme 61: the BZ set (opened 2026-12-02)
+
+The PERFORMANCE refresh rotation, last run
+as programme 54.
+
+### Lane BZ1: refresh PERFORMANCE.md
+
+Bench dispatch run 46849301537 at 4bcc2d8f
+completed success. The programme 61 figures
+stand in PERFORMANCE.md: add 60.03 ns,
+cancel 32.80 ns, best_bid_ask 14.15 ns,
+amend 35.27 ns, mass cancel 96.31 ns per
+order over the batch of 800, sweep 24.67 us,
+depth 549.19 ns, wal_append 57.15 ns per
+frame at 1.1732 GiB/s, recovery 547.52 us,
+recovery from reader 573.01 us, snapshot
+round trip 2.19 ms. No core code has changed
+since the programme 42 pass, documentation
+comments aside, so no verdict is claimed
+across passes. BZ2 closes the programme.
