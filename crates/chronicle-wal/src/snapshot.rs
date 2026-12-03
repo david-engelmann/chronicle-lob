@@ -829,8 +829,7 @@ fn sync_parent_directory(parent: &Path) -> Result<(), WalError> {
 /// platform definition. Windows offers no operation that syncs a
 /// directory, and opening one as a file fails there, so the
 /// rename's durability rests on the filesystem's own metadata
-/// journal. That is the per-platform contract of section 10.3
-/// (programme 2, lane S4).
+/// journal. That is the per-platform contract of section 10.3.
 #[cfg(not(unix))]
 fn sync_parent_directory(_parent: &Path) -> Result<(), WalError> {
     Ok(())

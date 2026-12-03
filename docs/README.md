@@ -31,4 +31,4 @@ Technical specifications, benchmarks, crate guides, and operational answers for 
 | [DECISIONS.md](../DECISIONS.md) | Locked architectural and licensing decisions established prior to implementation. |
 | [SECURITY.md](../SECURITY.md) | Supported versions, CRC32C non-cryptographic scope, untrusted-input bounds, and reporting policy. |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Pinned toolchain setup, local CI gates, determinism rules, and Markdown prose checks. |
-| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](../CHANGELOG.md) | Completed engineering programmes, mutation exercises, and release history. |
+| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](../CHANGELOG.md) | Completed engineering work, mutation exercises, and release history. |
