@@ -126,6 +126,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 # Precompiled Linux / macOS binary verified against SHA256SUMS
 curl -fsSL https://raw.githubusercontent.com/david-engelmann/chronicle-lob/main/install.sh | sh
 
+# Precompiled Windows archive in PowerShell, verified against SHA256SUMS
+irm https://raw.githubusercontent.com/david-engelmann/chronicle-lob/main/install.ps1 | iex
+
 # Cargo / cargo-binstall
 cargo install chronicle-lob-cli
 
@@ -236,6 +239,8 @@ Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chr
 Other open source repositories by the same author.
 
 - [simraft-kv](https://github.com/david-engelmann/simraft-kv) is a sans-I/O Raft replicated key-value store with deterministic simulation testing.
+- [verirun](https://github.com/david-engelmann/verirun) is a hermetic task-DAG runner, crash-safe content-addressed store, and Merkle manifest verifier.
+- [perishables](https://github.com/david-engelmann/perishables) is a zero-dependency point-in-time trust auditor for knowledge bundles and analytics semantic layers.
 - [telorama](https://github.com/david-engelmann/telorama) renders validated OpenTelemetry scene specs into deterministic diagrams.
 - [wyrd-ai](https://github.com/david-engelmann/wyrd-ai) is a Rust-first benchmark for data poisoning across pre-training, post-training, knowledge bases, and graphs.
 

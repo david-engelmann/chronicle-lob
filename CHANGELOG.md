@@ -5,68 +5,32 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
-## [0.3.4] - 2026-11-28
+## [0.3.5] - 2026-12-03
 
-Patch release carrying the reworked README and book diagrams in the
-published packages for the first time, a PowerShell installer for the
-Windows release archive, SHA-pinned CI actions throughout, and a
-verify-published workflow that takes the release version as an input
-and exercises both installer scripts against the published release.
-No API, wire-format, or behaviour changes.
-
-### Added
-
-- `install.ps1`, a SHA256SUMS-verifying PowerShell installer for the
-  Windows release archive, on the same contract as `install.sh`.
-- `install-script` and `install-script-windows` jobs in
-  `.github/workflows/verify-published.yml` running both installers
-  against the published release.
-
-### Changed
-
-- Every GitHub Actions reference in the workflows is pinned by SHA.
-- `verify-published.yml` takes the release version as a
-  `workflow_dispatch` input whose default the scheduled run falls
-  back to.
-
-
-## [0.3.1] - 2026-11-27
-
-Patch release adding a `[lib]` target (`chronicle_lob_cli`) to `chronicle-lob-cli`
-for `docs.rs` documentation and embedded callers, pure-Python `CWAL` v1 and `CSNP` v1
-binary decoders symmetric with `WalBuilder` in `chronicle_lob`, canonical GitHub URLs
-in `README.md` for PyPI and crates.io rendering, and automated PyPI wheel smoke
-verification in `verify-published.yml`.
+Patch release publishing the run-from-a-clone README walkthrough, scope table,
+Windows PowerShell installer snippet, runnable crate-root rustdoc examples on
+`chronicle-core` and `chronicle-wal`, captured example outputs in `examples/README.md`,
+repaired `WalBuilder` and quickstart snippets, refreshed `PERFORMANCE.md` baselines,
+and updated lockfile and GitHub Actions pins (`clap` `4.6.10`, `pin-project-lite` `0.2.19`,
+`taiki-e/install-action` `v2.90.11`, `actions/attest-build-provenance` `v4.2.2`).
+No API, wire-format, or matching-engine behaviour changes.
 
 ### Added
 
-- Library target `[lib]` (`chronicle_lob_cli`, `crates/chronicle-cli/src/lib.rs`)
-  alongside `chronicle-cli` under `#![forbid(unsafe_code)]`, exposing `run_cli`,
-  `parser`, `replay`, `verify`, `snapshot`, `checkpoint`, `bench`, `write_event`,
-  `archive_path_for`, `bench_config`, `SplitMix64`, and typed command summaries
-  (`BenchSummary`, `VerifySummary`, `VerifyError`, `SnapshotSummary`,
-  `CheckpointSummary`) for `docs.rs` and embedded callers.
-- Pure-Python `CWAL` v1 and `CSNP` v1 binary decoders in `chronicle_lob`
-  (`WalFrame`, `iter_wal_frames`, `read_wal_frames`, `SnapshotHeader`, and
-  `read_snapshot_header`) verifying domain-separated Castagnoli CRC32C checksums,
-  header invariants, and strictly consecutive nonzero sequence numbers.
-- `install-pypi` job in `.github/workflows/verify-published.yml` exercising
-  `pip install chronicle-lob==0.3.1` across `bench`, `WalBuilder`,
-  `read_wal_frames`, `snapshot`, and `read_snapshot_header`.
+- `A first run from a clone` walkthrough with pinned `wal_recovery` output, a
+  `Scope` table, `install.ps1` usage, and `Related projects` in `README.md`.
+- Runnable crate-root `# Example` doctests on `chronicle-core` and `chronicle-wal`
+  for `docs.rs` (`#184`), plus captured standard output for every example in
+  `examples/README.md` (`#181`).
 
 ### Fixed
 
-- Root `README.md` image sources (`docs/media/...`) and repository links now use
-  canonical `raw.githubusercontent.com` and `github.com/.../blob/main/...` URLs so
-  PyPI `readme_renderer` and crates.io render every diagram, GIF, and documentation
-  link without stripping or 404ing relative paths.
+- Repaired the `WalBuilder.add` and `config=spec` Python snippet in `README.md`
+  (`#154`), `DepthLevel.total_qty` in `book/src/quickstart.md` (`#152`),
+  workflow counts in `docs/ARCHITECTURE.md` section 14 (`#148`), and the yanked
+  `pin-project-lite` `0.2.17` transitive dev-dependency in `Cargo.lock`.
 
-### Changed
-
-- Expanded the `README.md` Python quickstart to show `WalBuilder`,
-  `read_wal_frames`, `snapshot`, and `read_snapshot_header` alongside `bench`,
-  pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
-  updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
+### Verification & Audit Records
 
 - docs/ROADMAP.md opens programme 62 and records
   the INVARIANTS re-audit: the matrix is
@@ -218,6 +182,33 @@ verification in `verify-published.yml`.
 - docs/ROADMAP.md opens programme 40 and records
   the post-handover links audit: clean, zero
   broken references (lane BE1).
+
+## [0.3.4] - 2026-11-28
+
+Patch release carrying the reworked README and book diagrams in the
+published packages for the first time, a PowerShell installer for the
+Windows release archive, SHA-pinned CI actions throughout, and a
+verify-published workflow that takes the release version as an input
+and exercises both installer scripts against the published release.
+No API, wire-format, or behaviour changes.
+
+### Added
+
+- `install.ps1`, a SHA256SUMS-verifying PowerShell installer for the
+  Windows release archive, on the same contract as `install.sh`.
+- `install-script` and `install-script-windows` jobs in
+  `.github/workflows/verify-published.yml` running both installers
+  against the published release.
+
+### Changed
+
+- Every GitHub Actions reference in the workflows is pinned by SHA.
+- `verify-published.yml` takes the release version as a
+  `workflow_dispatch` input whose default the scheduled run falls
+  back to.
+
+### Verification & Audit Records
+
 - docs/ROADMAP.md closes programme 39: v0.3.4
   is published on every channel and proven
   from the published artifacts (lane BD2).
@@ -249,6 +240,16 @@ verification in `verify-published.yml`.
   the verirun hardening parity assessment:
   three gaps found, all adopted, none declined
   (lane BB1).
+
+## [0.3.3] - 2026-11-27
+
+Patch release adding the themed `mdBook` documentation site (`book/`), top-level
+runnable `examples/`, standalone `cargo-fuzz` targets (`fuzz/`), `AGENTS.md`,
+`docs/FAQ.md`, `docs/COMPARISON.md`, `clean-install.yml`, and SLSA build provenance
+attestations on GitHub Release archives.
+
+### Verification & Audit Records
+
 - docs/ROADMAP.md closes programme 36: the
   whole-surface audit is landed at ee475a26
   (PR #127), the surfaces faithful.
@@ -307,6 +308,54 @@ verification in `verify-published.yml`.
   the 0.3.2 and 0.3.3 releases, both fully
   published, and verify-published.yml is
   re-pinned to 0.3.3 (lane AT1).
+
+## [0.3.2] - 2026-11-27
+
+Patch release adding deterministic shell completions (`bash`, `zsh`, `fish`,
+`powershell`) across `chronicle-cli` and `chronicle_lob.completions`, the
+SHA256SUMS-verifying `install.sh` script, `deny.toml` supply-chain checks,
+`CITATION.cff`, `CODE_OF_CONDUCT.md`, `Makefile`, and GitHub templates.
+
+## [0.3.1] - 2026-11-27
+
+Patch release adding a `[lib]` target (`chronicle_lob_cli`) to `chronicle-lob-cli`
+for `docs.rs` documentation and embedded callers, pure-Python `CWAL` v1 and `CSNP` v1
+binary decoders symmetric with `WalBuilder` in `chronicle_lob`, canonical GitHub URLs
+in `README.md` for PyPI and crates.io rendering, and automated PyPI wheel smoke
+verification in `verify-published.yml`.
+
+### Added
+
+- Library target `[lib]` (`chronicle_lob_cli`, `crates/chronicle-cli/src/lib.rs`)
+  alongside `chronicle-cli` under `#![forbid(unsafe_code)]`, exposing `run_cli`,
+  `parser`, `replay`, `verify`, `snapshot`, `checkpoint`, `bench`, `write_event`,
+  `archive_path_for`, `bench_config`, `SplitMix64`, and typed command summaries
+  (`BenchSummary`, `VerifySummary`, `VerifyError`, `SnapshotSummary`,
+  `CheckpointSummary`) for `docs.rs` and embedded callers.
+- Pure-Python `CWAL` v1 and `CSNP` v1 binary decoders in `chronicle_lob`
+  (`WalFrame`, `iter_wal_frames`, `read_wal_frames`, `SnapshotHeader`, and
+  `read_snapshot_header`) verifying domain-separated Castagnoli CRC32C checksums,
+  header invariants, and strictly consecutive nonzero sequence numbers.
+- `install-pypi` job in `.github/workflows/verify-published.yml` exercising
+  `pip install chronicle-lob==0.3.1` across `bench`, `WalBuilder`,
+  `read_wal_frames`, `snapshot`, and `read_snapshot_header`.
+
+### Fixed
+
+- Root `README.md` image sources (`docs/media/...`) and repository links now use
+  canonical `raw.githubusercontent.com` and `github.com/.../blob/main/...` URLs so
+  PyPI `readme_renderer` and crates.io render every diagram, GIF, and documentation
+  link without stripping or 404ing relative paths.
+
+### Changed
+
+- Expanded the `README.md` Python quickstart to show `WalBuilder`,
+  `read_wal_frames`, `snapshot`, and `read_snapshot_header` alongside `bench`,
+  pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
+  updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
+
+### Verification & Audit Records
+
 - docs/ROADMAP.md closes programme 28: the 0.3.1
   release state and stranger proofs are landed
   at 64c49d9c (PR #106) and 4bc6f924 (PR #108).
