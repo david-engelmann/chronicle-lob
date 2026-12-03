@@ -729,7 +729,7 @@ the whole disambiguation policy and the fault oracle tests exercise
 every row, including short fragments with single wrong bytes
 (INV-WAL-2).
 
-The scan also runs in streaming form (programme 2, lane S5).
+The scan also runs in streaming form.
 `LogScanner` applies the same table incrementally to chunks of a
 log, holding back only the bytes of one undecided tail, because the
 crash boundary rows are decidable only at the true end of the log;
@@ -743,7 +743,7 @@ decoded frames into a `Vec`). The streaming outcome equals `scan_log`'s
 outcome over the same bytes, proven across every truncation of the
 fixture log at several chunk sizes (INV-WAL-2).
 
-Programme 3 lane T1 extends the same streaming to recovery:
+The same streaming extends to recovery:
 `recover_from_reader` applies frames as the scanner produces
 them, and `recover_from_files` and the CLI's snapshot command
 read through it. Its one contract difference from the slice form
@@ -851,8 +851,7 @@ Saving a snapshot performs, in order:
    and sync_all on it, so the rename itself is durable. On Windows
    there is no operation that syncs a directory, and opening one as a
    file fails, so the step is a defined no-op and the rename's
-   durability rests on the filesystem's own metadata journal
-   (programme 2, lane S4).
+   durability rests on the filesystem's own metadata journal.
 
 A crash at any step leaves either the old snapshot fully intact or the
 new one fully intact, on every supported platform: rename within one
@@ -941,9 +940,9 @@ the same for both formats and are binding on any future change:
 - The formats are byte-identical on every supported platform.
   Every multi-byte field is little-endian by definition of the
   format, never by host convention, so a log or a snapshot written
-  on one platform reads back on any other (programme 2, lane S4).
+  on one platform reads back on any other.
 
-### 10.6 Checkpointing (programme 3, lane T5)
+### 10.6 Checkpointing
 
 A write-ahead log grows with every command, and a snapshot alone
 does not bound it: recovery skips the frames a snapshot covers,
@@ -1110,7 +1109,7 @@ listings for the other two packages), and the examples job,
 which runs both worked examples and diffs their output against
 the pinned text, and the deny job, which runs cargo-deny over
 the dependency graph. The test and examples gates also run on macOS
-and Windows at PR volume (programme 2, lane S4), so the
+and Windows at PR volume, so the
 supported platforms are exercised on every change. The
 remaining gates run on Ubuntu.
 
@@ -1127,7 +1126,7 @@ a cold build, never a failure.
 
 On main pushes only, two seed sweeps run the full suite at
 10,000 property cases. Their SIM_SEED values rotate with the
-workflow run number (programme 3, lane T3), so successive main
+workflow run number, so successive main
 runs explore new cases instead of re-proving one fixed stream.
 Each sweep echoes the seed in force, and any run reproduces
 locally with that seed.

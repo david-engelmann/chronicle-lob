@@ -13,7 +13,7 @@
 //! polynomial. Section 9.3's crate mention is corrected in the
 //! Milestone 3 docs sync.
 //!
-//! The update loop is slicing-by-8 (programme 2, lane S3): eight
+//! The update loop is slicing-by-8: eight
 //! tables derived from the one byte table let each step consume
 //! eight input bytes, and the tail below eight bytes runs the
 //! original byte-at-a-time step. The values produced are identical

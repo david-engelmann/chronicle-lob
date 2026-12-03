@@ -10,8 +10,8 @@
 //!
 //! Recovery comes in two forms over the one replay: the slice form
 //! ([`recover`]), which scans the whole log before applying a
-//! single frame, and the streaming form ([`recover_from_reader`],
-//! programme 3, lane T1), which applies frames as the scanner
+//! single frame, and the streaming form ([`recover_from_reader`]),
+//! which applies frames as the scanner
 //! produces them, for logs too large to hold in memory.
 
 use std::io::Read;
@@ -138,7 +138,7 @@ pub fn recover(
 
 /// Recover from a byte reader, streaming the log through a
 /// [`LogScanner`] and applying each frame as the scanner produces
-/// it, in bounded memory (programme 3, lane T1).
+/// it, in bounded memory.
 ///
 /// The recovered book and report are identical to [`recover`] over
 /// the same bytes. One contract differs, by the nature of

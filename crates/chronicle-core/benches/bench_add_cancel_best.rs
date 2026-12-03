@@ -2,9 +2,9 @@
 //! best-price latency on a book at realistic occupancy, 12,000 live
 //! orders across 240 active levels. Throughput is counted per
 //! operation. Add and cancel are measured as streams of 1,000
-//! operations on one pre-built occupied book (programme 2, lane
-//! S1): the first baseline's single-operation batches rebuilt the
-//! book per batch and charged the setup to the operation.
+//! operations on one pre-built occupied book: the first baseline's
+//! single-operation batches rebuilt the book per batch and charged
+//! the setup to the operation.
 
 #![forbid(unsafe_code)]
 #![allow(
@@ -72,7 +72,7 @@ fn occupied_book() -> (Book, Vec<ExecutionEvent>) {
     (book, storage)
 }
 
-/// Operations per measured stream (lane S1).
+/// Operations per measured stream.
 const STREAM: u64 = 1_000;
 
 /// First id of the stream window. The occupied book uses ids up to

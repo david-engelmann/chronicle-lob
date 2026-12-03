@@ -2,7 +2,8 @@
 //! book at realistic occupancy, 12,000 live orders across 240
 //! active levels. Amends are measured as a stream of 1,000
 //! price-and-quantity amends against resting orders on one
-//! pre-built occupied book (the lane S1 stream shape), and
+//! pre-built occupied book (the same stream shape as the add and
+//! cancel benches), and
 //! throughput is counted per amend.
 
 #![forbid(unsafe_code)]
@@ -71,7 +72,7 @@ fn occupied_book() -> (Book, Vec<ExecutionEvent>) {
     (book, storage)
 }
 
-/// Operations per measured stream (lane S1).
+/// Operations per measured stream.
 const STREAM: u64 = 1_000;
 
 /// First id of the stream window. The occupied book uses ids up to
