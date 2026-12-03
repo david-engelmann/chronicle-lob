@@ -11,6 +11,7 @@ Technical specifications, benchmarks, crate guides, and operational answers for 
 | [PERFORMANCE.md](PERFORMANCE.md) | Recorded Criterion latency and throughput baselines with runner and commit provenance (`CHECK-DOC-1`). |
 | [COMPARISON.md](COMPARISON.md) | Architectural trade-offs against heap-allocated `BTreeMap` books, ring-buffer pipelines, and floating-point backtesters, plus explicit non-goals. |
 | [FAQ.md](FAQ.md) | Common questions on grid sizing, queue priority, crash boundaries, checkpoints, and Python integration. |
+| [DESIGN-NOTES.md](DESIGN-NOTES.md) | The problem, the mechanism, and measured recovery, crash drill, seeded bench and zero allocation results with the commands that reproduce them. |
 
 ## Crate & Agent Guides
 
