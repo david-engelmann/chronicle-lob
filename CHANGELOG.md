@@ -68,6 +68,10 @@ verification in `verify-published.yml`.
   pinned `actions/checkout` to `v7.0.1` across `.github/workflows/*.yml`, and
   updated `.github/workflows/verify-published.yml` pins to `0.3.1`.
 
+- docs/ROADMAP.md opens programme 62 and records
+  the INVARIANTS re-audit: the matrix is
+  sound, the same nine unresolved names
+  (lane CA1).
 - docs/ROADMAP.md closes programme 61: the
   PERFORMANCE refresh is landed at
   9435a570 (PR #188).
