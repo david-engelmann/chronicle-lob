@@ -72,6 +72,20 @@ const fn build_tables() -> [[u32; 256]; 8] {
 }
 
 /// Streaming CRC32C state.
+///
+/// Feeding the input in pieces gives the same checksum as
+/// [`crc32c`] over the whole input.
+///
+/// # Examples
+///
+/// ```
+/// use chronicle_wal::{Crc32c, crc32c};
+///
+/// let mut crc = Crc32c::new();
+/// crc.update(b"12345");
+/// crc.update(b"6789");
+/// assert_eq!(crc.finalize(), crc32c(b"123456789"));
+/// ```
 #[derive(Clone, Debug)]
 pub struct Crc32c {
     state: u32,
@@ -121,6 +135,15 @@ impl Default for Crc32c {
 }
 
 /// One-shot CRC32C of a single slice, with no domain prefix.
+///
+/// # Examples
+///
+/// The published check value for the Castagnoli polynomial is the
+/// checksum of the nine ASCII digits.
+///
+/// ```
+/// assert_eq!(chronicle_wal::crc32c(b"123456789"), 0xE306_9283);
+/// ```
 #[must_use]
 pub fn crc32c(data: &[u8]) -> u32 {
     let mut crc = Crc32c::new();

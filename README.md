@@ -28,9 +28,9 @@
 
 `chronicle-lob` prices one instrument on an exact integer tick grid with strict price-time (FIFO) priority. Every capacity bound is fixed at `Book::new`, steady-state matching performs **zero heap allocations** (`INV-ALLOC-1`), `chronicle-core` depends only on the Rust standard library with `#![forbid(unsafe_code)]`, and identical command streams produce byte-identical execution events, WAL frames, and snapshots across platforms (`INV-DET-1`).
 
-## A first run from a clone
+## A 30-second run from a clone
 
-This run writes five commands to a log as they are applied to a live book, takes a snapshot after the third, recovers the book from the snapshot and the log, then checkpoints and recovers again across the new seam. Every temporary file lives in a scratch directory that the example removes before it exits.
+This run writes five commands to a log as they are applied to a live book, takes a snapshot after the third, recovers the book from the snapshot and the log, then checkpoints and recovers again across the new seam. Every temporary file lives in a scratch directory that the example removes before it exits. The first build compiles the example and its crates, and the run itself then takes under a second.
 
 ```sh
 git clone https://github.com/david-engelmann/chronicle-lob
@@ -53,7 +53,7 @@ recovered-after-checkpoint: live_orders=2 best_bid=99 best_ask=none
 match: yes
 ```
 
-Each `match: yes` line compares the recovered book with the book that never stopped. [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) holds the crash drill and the Python SDK session.
+Each `match: yes` line compares the recovered book with the book that never stopped. Both say yes, so a book rebuilt from a snapshot and the log tail equals the live book, before the checkpoint and after it. [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) holds the crash drill and the Python SDK session.
 
 ---
 

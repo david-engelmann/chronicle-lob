@@ -157,6 +157,27 @@ impl WalCommand {
 ///
 /// The buffer is reused across calls: after the first frame of the
 /// largest kind, its capacity never changes again (INV-ALLOC-3).
+///
+/// # Examples
+///
+/// Encode a cancel at sequence 1 and decode it back with
+/// [`parse_frame`].
+///
+/// ```
+/// use chronicle_core::OrderId;
+/// use chronicle_wal::{FrameParse, WalCommand, encode_frame, parse_frame};
+///
+/// let command = WalCommand::Cancel { order_id: OrderId(7) };
+/// let mut frame = Vec::new();
+/// encode_frame(&command, 1, &mut frame);
+///
+/// let parsed = parse_frame(&frame, 0)?;
+/// assert_eq!(
+///     parsed,
+///     FrameParse::Frame { seq: 1, command, frame_len: frame.len() }
+/// );
+/// # Ok::<(), chronicle_wal::WalError>(())
+/// ```
 pub fn encode_frame(command: &WalCommand, seq: u64, out: &mut Vec<u8>) {
     let frame_len = HEADER_LEN + command.payload_len();
     out.clear();
@@ -249,6 +270,25 @@ pub enum FrameParse {
 ///
 /// Returns [`WalError::CorruptWalRecord`] with the offset and the
 /// specific failure.
+///
+/// # Examples
+///
+/// A frame cut short by a crash is a clean boundary, not an error.
+///
+/// ```
+/// use chronicle_core::OrderId;
+/// use chronicle_wal::{FrameParse, WalCommand, encode_frame, parse_frame};
+///
+/// let mut frame = Vec::new();
+/// encode_frame(&WalCommand::Cancel { order_id: OrderId(7) }, 1, &mut frame);
+///
+/// let torn = &frame[..frame.len() - 3];
+/// assert_eq!(
+///     parse_frame(torn, 0)?,
+///     FrameParse::CrashBoundary { discarded: torn.len() }
+/// );
+/// # Ok::<(), chronicle_wal::WalError>(())
+/// ```
 pub fn parse_frame(bytes: &[u8], offset: u64) -> Result<FrameParse, WalError> {
     if bytes.len() < HEADER_LEN {
         return fragment_verdict(bytes, offset);
