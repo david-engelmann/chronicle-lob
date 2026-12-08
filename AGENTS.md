@@ -6,7 +6,7 @@ This guide is for AI coding agents and automation harnesses that embed `chronicl
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/INVARIANTS.md](docs/INVARIANTS.md) first. Those two files define every data structure, binary wire offset, preflight rule, and named invariant (`INV-*`).
 
-Skip `docs/ROADMAP.md` unless you are specifically auditing historical post-Milestone-4 engineering programme closure records. It is maintainer history rather than a live API specification.
+Skip `docs/ROADMAP.md` unless you are specifically auditing historical post-Milestone-4 engineering closure records. It is maintainer history rather than a live API specification.
 
 | Resource | What it covers |
 | --- | --- |

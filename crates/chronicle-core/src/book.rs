@@ -234,6 +234,35 @@ impl Book {
 
     /// Current top-of-book spread (`best_ask - best_bid`) in quote
     /// units, or `None` when either side is empty.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use chronicle_core::{
+    ///     Book, BookConfig, EventBuffer, ExecutionEvent, OrderId, OrderType, ParticipantId, Side,
+    ///     StpPolicy,
+    /// };
+    ///
+    /// let mut book = Book::new(BookConfig {
+    ///     max_orders: 16,
+    ///     grid_len: 640,
+    ///     tick_size: 1,
+    ///     grid_start_tick: 1,
+    ///     default_stp: StpPolicy::CancelIncoming,
+    /// })
+    /// .unwrap();
+    /// let mut storage: Vec<ExecutionEvent> = Vec::with_capacity(8);
+    /// let mut events = EventBuffer::new(&mut storage);
+    /// assert_eq!(book.spread(), None);
+    ///
+    /// book.add_order(OrderId(1), ParticipantId(1), Side::Bid, OrderType::Limit, 99, 5, None, &mut events).unwrap();
+    /// assert_eq!(book.best_bid(), Some((99, 5)));
+    /// assert_eq!(book.spread(), None);
+    ///
+    /// book.add_order(OrderId(2), ParticipantId(2), Side::Ask, OrderType::Limit, 102, 3, None, &mut events).unwrap();
+    /// assert_eq!(book.best_ask(), Some((102, 3)));
+    /// assert_eq!(book.spread(), Some(3));
+    /// ```
     #[must_use]
     pub fn spread(&self) -> Option<u64> {
         let (bid, _) = self.best_bid()?;

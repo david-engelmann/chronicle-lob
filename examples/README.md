@@ -90,3 +90,24 @@ continued: live_orders=2 best_bid=99 best_ask=none
 recovered-after-checkpoint: live_orders=2 best_bid=99 best_ask=none
 match: yes
 ```
+
+## Seeded bench from the command line
+
+`chronicle-cli bench` applies a seeded synthetic load to a fresh book and prints a summary. The same seed always gives the same counts and top of book, and a different seed gives a different session.
+
+```sh
+cargo build --locked -p chronicle-lob-cli --bin chronicle-cli
+./target/debug/chronicle-cli bench --ops 100000 --seed 7 --json
+./target/debug/chronicle-cli bench --ops 100000 --seed 7 --json
+./target/debug/chronicle-cli bench --ops 100000 --seed 8 --json
+```
+
+The standard output, captured at main f8695350.
+
+```text
+{"applied":71947,"best_ask":288,"best_bid":263,"live_orders":30,"ops":100000,"rejected":28053,"seed":7,"trades":38005}
+{"applied":71947,"best_ask":288,"best_bid":263,"live_orders":30,"ops":100000,"rejected":28053,"seed":7,"trades":38005}
+{"applied":72025,"best_ask":295,"best_bid":274,"live_orders":29,"ops":100000,"rejected":27975,"seed":8,"trades":37574}
+```
+
+[docs/DESIGN-NOTES.md](../docs/DESIGN-NOTES.md) runs the same check at one million commands on a release build.
