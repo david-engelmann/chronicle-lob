@@ -1,4 +1,4 @@
-//! Decoder mutation harness (INV-WAL-7, roadmap lane R6).
+//! Decoder mutation harness (INV-WAL-7).
 //! Deterministic seeded mutations of valid WAL and snapshot bytes
 //! are fed to the byte-level decoders: bit flips, byte overwrites,
 //! truncations, and extensions, in a fixed rotation. Every outcome
@@ -7,7 +7,7 @@
 //! and a panic found this way is a blocker whose minimised input
 //! becomes a regression case, per the roadmap.
 //!
-//! Programme 2 lane S6 adds multi-point mutations at the same
+//! Multi-point mutations also run at the same
 //! standard volumes (two value changes at distinct offsets, or a
 //! value change paired with a truncation) and a dispatch-only deep
 //! workflow (.github/workflows/mutation-deep.yml) that raises the
@@ -16,7 +16,7 @@
 //! 1,500 per snapshot surface, and the deep run uses 100,000 and
 //! 50,000.
 //!
-//! Programme 4 lane U1 points the same stream at the streaming
+//! The harness also drives the streaming
 //! surfaces the CLI actually runs (`LogScanner`, `scan_reader`,
 //! and `recover_from_reader`) as pairs against their slice forms:
 //! on every mutation the streaming verdict and outcome must equal
@@ -48,7 +48,7 @@ const SEED: u64 = 0xC0FF_EE15_600D_5EED;
 
 static SEED_BANNER: Once = Once::new();
 
-/// The seed in force for this run (programme 3, lane T3). The
+/// The seed in force for this run. The
 /// `CHRONICLE_MUTATION_SEED` environment variable overrides
 /// `SIM_SEED`, which in turn overrides the default. The active seed
 /// is printed once per test binary and included in every panic
@@ -235,7 +235,7 @@ fn mutate(base: &[u8], rng: &mut SplitMix64, kind: usize) -> (Vec<u8>, usize) {
 /// mutated bytes and centre offset out.
 type MutateFn = fn(&[u8], &mut SplitMix64, usize) -> (Vec<u8>, usize);
 
-/// Apply a multi-point mutation (lane S6): two value changes at
+/// Apply a multi-point mutation: two value changes at
 /// distinct offsets, or a value change paired with a truncation,
 /// in a fixed rotation by kind (0 two bit flips, 1 two byte
 /// overwrites, 2 a flip and an overwrite, 3 a flip and a
@@ -362,7 +362,7 @@ fn recovery_outcome(recovery: &Recovery) -> RecoveryOutcome {
 /// The contractual identity of a scanning error: its variant and
 /// the offset it convicts, plus a sequence gap's expected and
 /// found values. The corrupt-record detail is excluded, on the
-/// evidence of lane U1's first finding: with a header corrupt in
+/// difference in header check ordering: with a header corrupt in
 /// both its payload length and its reserved field, the slice form
 /// names the length (the full-header path checks it first) while
 /// the streaming form names the reserved field (the fragment path
@@ -382,7 +382,7 @@ fn error_key(error: &WalError) -> String {
 }
 
 /// Feed `iterations` seeded mutations of `base` to a slice surface
-/// and its streaming counterpart as a pair (programme 4, lane U1).
+/// and its streaming counterpart as a pair.
 /// The two forms must agree: the same verdict, on success the same
 /// outcome, and where `errors_must_match` holds, the same error
 /// identity per `error_key`. (Recovery is exempt from error
@@ -495,7 +495,7 @@ fn mutation_harness_snapshot_never_panics() {
 
 #[test]
 fn mutation_harness_wal_multi_point_never_panics() {
-    // INV-WAL-7, lane S6: multi-point mutations of a valid log at
+    // INV-WAL-7: multi-point mutations of a valid log at
     // the same standard volume. The flip-and-truncate kind leaves
     // a clean prefix whenever the cut lands before the flip, so
     // valid outcomes must occur alongside typed errors.
@@ -528,7 +528,7 @@ fn mutation_harness_wal_multi_point_never_panics() {
 
 #[test]
 fn mutation_harness_snapshot_multi_point_never_panics() {
-    // INV-WAL-7, lane S6: multi-point mutations of a valid
+    // INV-WAL-7: multi-point mutations of a valid
     // snapshot at the standard volume. Two changed points break a
     // header check or the CRC at least as surely as one, so typed
     // errors must occur and nothing may panic on the way there.
@@ -545,7 +545,7 @@ fn mutation_harness_snapshot_multi_point_never_panics() {
 
 #[test]
 fn mutation_harness_streaming_scan_matches_slice() {
-    // INV-WAL-7, lane U1: the streaming scanner the CLI's verify
+    // INV-WAL-7: the streaming scanner the CLI's verify
     // and replay actually run must agree with scan_log on every
     // mutation: same verdict, same frames, same discarded count,
     // same error identity, at chunk sizes 1, 7, and 64 and through
@@ -579,7 +579,7 @@ fn mutation_harness_streaming_scan_matches_slice() {
 
 #[test]
 fn mutation_harness_streaming_scan_multi_point_matches_slice() {
-    // INV-WAL-7, lane U1: the multi-point stream against the same
+    // INV-WAL-7: the multi-point stream against the same
     // streaming scan pair.
     let (wal, _snapshot) = fixture_bytes();
     let (valid, errors) = run_streaming_pair(
@@ -613,7 +613,7 @@ fn mutation_harness_streaming_scan_multi_point_matches_slice() {
 
 #[test]
 fn mutation_harness_streaming_recovery_matches_slice() {
-    // INV-WAL-7, lane U1: streaming recovery must agree with the
+    // INV-WAL-7: streaming recovery must agree with the
     // slice form on every mutation: same verdict, and on success
     // the same report and the same recovered book. The rendered
     // errors may differ, because the streaming form surfaces them
@@ -634,7 +634,7 @@ fn mutation_harness_streaming_recovery_matches_slice() {
 
 #[test]
 fn mutation_harness_streaming_recovery_multi_point_matches_slice() {
-    // INV-WAL-7, lane U1: the multi-point stream against the same
+    // INV-WAL-7: the multi-point stream against the same
     // streaming recovery pair.
     let (wal, _snapshot) = fixture_bytes();
     let (valid, errors) = run_streaming_pair(

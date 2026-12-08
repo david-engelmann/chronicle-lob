@@ -5,6 +5,17 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-08
+
+### Added
+
+- Added `docs/DESIGN-NOTES.md` covering the deterministic order-book problem, integer tick-grid and `CWAL`/`CSNP` mechanism, and measured crash-recovery, seeded-benchmark, and zero-allocation verification runs, and published it in the mdBook site and `README.md`.
+- Added runnable `# Example` / `# Examples` doctests on `Book::spread` (`chronicle-core`), `crc32c` and `Crc32c` (`chronicle-wal/src/crc.rs`), and `encode_frame` and `parse_frame` (`chronicle-wal/src/frame.rs`) for `docs.rs`, plus a seeded benchmark repeat walkthrough in `examples/README.md`.
+
+### Fixed
+
+- Upgraded `serde_json` to `1.0.157` in `Cargo.lock` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, and `RUSTSEC-2026-0659`) and pinned `taiki-e/install-action` to `v2.90.14`.
+
 ## [0.3.5] - 2026-12-03
 
 Patch release publishing the run-from-a-clone README walkthrough, scope table,

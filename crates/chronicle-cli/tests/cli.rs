@@ -413,7 +413,7 @@ fn snapshot_writes_a_loadable_snapshot() {
 
 #[test]
 fn checkpoint_writes_a_verified_snapshot_and_archives_the_log() {
-    // Lane T5 (ARCHITECTURE.md section 10.6): checkpoint recovers
+    // ARCHITECTURE.md section 10.6: checkpoint recovers
     // the session log, writes the snapshot, verifies it by loading
     // it back, and only then archives the log under the covered
     // sequence. Recovery continues from the pair.
@@ -595,7 +595,7 @@ fn bench_seed_comes_from_sim_seed_and_flag_wins() {
 
 #[test]
 fn verify_and_replay_stream_a_million_frame_log() {
-    // Lane S5: verify and replay read the log through the
+    // Verify and replay read the log through the
     // streaming scanner, so a log far larger than the fixture
     // session runs in bounded memory with byte-identical output.
     let dir = test_dir("million-frames");
@@ -644,7 +644,7 @@ fn verify_and_replay_stream_a_million_frame_log() {
         Some("1000000 accepted order=1000000")
     );
 
-    // Lane T1: the snapshot subcommand recovers through the
+    // The snapshot subcommand recovers through the
     // streaming form as well, over the same million-frame log.
     let snapshot_out = dir.join("million.snapshot");
     let output = run_cli(&[

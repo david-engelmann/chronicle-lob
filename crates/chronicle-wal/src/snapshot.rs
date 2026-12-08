@@ -804,7 +804,7 @@ fn save_snapshot_inner(
         return Ok(());
     }
     // A bare file name has an empty parent, which names the
-    // current directory (finding A-9, decided in lane R6).
+    // current directory.
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -1111,7 +1111,7 @@ mod tests {
 
     #[test]
     fn snapshot_save_and_load_accept_bare_file_name() {
-        // Finding A-9, decided in lane R6: a bare file name has an
+        // A bare file name has an
         // empty parent, which names the current directory. Save
         // normalises it instead of failing to open the parent, and
         // the round trip works exactly as with an explicit parent.

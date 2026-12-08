@@ -1,6 +1,7 @@
 # Summary
 
 [Introduction](./introduction.md)
+- [Design Notes](docs/DESIGN-NOTES.md)
 
 # Getting Started
 
