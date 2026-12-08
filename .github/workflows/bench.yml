@@ -1,6 +1,6 @@
 name: benchmarks
 
-# Roadmap lane R5 (docs/ROADMAP.md): performance baselines come
+# Performance baselines come
 # from this manually dispatched workflow, never from the regular
 # CI jobs, whose benches are compile-checked only. The first run's
 # numbers are recorded in docs/PERFORMANCE.md with this run's id,

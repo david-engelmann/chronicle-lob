@@ -3,7 +3,7 @@
 //! accepted command is written to a log; recovery from the log, with
 //! and without a midpoint snapshot, must reproduce the live book's
 //! structural state exactly, and the two recovery paths must then
-//! behave identically command by command. Roadmap lane R4 adds the
+//! behave identically command by command, including the
 //! byte-level pair: a captured state must survive snapshot encode
 //! and decode unchanged (INV-SNAP-1), and recovery must still equal
 //! the live book when the snapshot reaches it as encoded bytes

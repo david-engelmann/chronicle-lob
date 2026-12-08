@@ -35,12 +35,12 @@ baseline. The best-price lookup, the sweep, the depth query, the
 append, and the recovery figures measure their operations
 directly.
 
-## Programme 2 measurement pass of 2026-11-16 (lane S1)
+## Stream measurement pass of 2026-11-16
 
 Source: benchmarks workflow run 43994370865, dispatched manually
 against main at commit 6e1b4ecc, executed on a GitHub-hosted
 ubuntu-latest runner. This pass re-measured the add and cancel
-benchmarks after lane S1 of docs/ROADMAP.md changed their shape:
+benchmarks after switching to a stream harness:
 each now measures a stream of 1,000 operations on one pre-built
 occupied book instead of single operations in batches that
 rebuilt the book per batch. The add and cancel rows below are
@@ -71,12 +71,11 @@ variance of shared hosted runners and the reason this file
 compares like with like and treats single runs as readings, not
 verdicts.
 
-## Programme 2 coverage pass of 2026-11-17 (lane S2)
+## Amend, mass-cancel, and snapshot pass of 2026-11-17
 
 Source: benchmarks workflow run 44148139727, dispatched manually
 against main at commit 4bf3ffc0, executed on a GitHub-hosted
-ubuntu-latest runner. This pass records the three benchmarks
-lane S2 of docs/ROADMAP.md added to close finding B-3. Figures
+ubuntu-latest runner. This pass records the amend, mass-cancel, and snapshot round-trip benchmarks. Figures
 are criterion's point estimates with the confidence range in
 brackets, per operation where the benchmark counts operations;
 the snapshot row reports the mean because criterion produced no
@@ -96,9 +95,9 @@ the call as a whole measured 42.25 µs. The snapshot round trip
 is the first measurement of the snapshot codec's cost at this
 occupancy and stands as its baseline for later comparison.
 
-## Programme 2 CRC pass of 2026-11-17 (lane S3)
+## Slicing-by-8 CRC32C pass of 2026-11-17
 
-Source: benchmarks workflow run 44153859460 against main at dcf5e176 on a GitHub-hosted ubuntu-latest runner. Lane S3 replaced the byte-at-a-time CRC32C update in chronicle-wal with slicing-by-8, and the gate for the lane was a before and after reading of the two surfaces that run the checksum over every byte. The before readings are the lane S2 pass figures above, from run 44148139727 on the same runner class.
+Source: benchmarks workflow run 44153859460 against main at dcf5e176 on a GitHub-hosted ubuntu-latest runner. Replacing the byte-at-a-time CRC32C update in chronicle-wal with slicing-by-8 was verified by a before and after reading of the two surfaces that run the checksum over every byte. The before readings come from run 44148139727 above, from run 44148139727 on the same runner class.
 
 | Benchmark | Before | After |
 | --- | --- | --- |
@@ -109,12 +108,11 @@ Source: benchmarks workflow run 44153859460 against main at dcf5e176 on a GitHub
 
 The append surface runs at 1.60 times its former throughput and the recovery surface at 1.26 times. Checksum values are unchanged. A differential test in the crc module proves the slicing implementation against a bit-at-a-time reference written straight from the polynomial at every input length from 0 to 517 and across six streaming split sizes, and the golden check value and the stored fixtures across the suite stand unmodified.
 
-## Programme 4 refresh of 2026-11-19 (lane U2)
+## Streaming recovery refresh of 2026-11-19
 
 Source: benchmarks workflow run 44601074213, dispatched against
 main at commit fbee5f82, executed on a GitHub-hosted ubuntu-latest
-runner. This is the first full pass since the streaming rebuild
-(lanes S5 and T1) and the checkpoint lane (T5); every surface is
+runner. This is the first full pass after the streaming scanner, streaming recovery, and checkpoint workflow landed; every surface is
 re-measured on the current code. Figures are criterion's slope
 estimates with the confidence range in brackets, per operation
 where the benchmark counts operations.
@@ -133,24 +131,24 @@ where the benchmark counts operations.
 | snapshot/encode_decode_round_trip | One encode and decode round trip of a snapshot state holding 12,000 live orders (947,012 encoded bytes), per round trip | 1.23 ms [1.23, 1.23] | 734.82 MiB/s |
 
 The mass cancel call as a whole measured 49.36 µs. The snapshot
-row is a slope estimate this time; the S2 pass reported the mean
+row is a slope estimate this time; the 2026-11-17 coverage pass reported the mean
 because that run produced no slope fit. Several surfaces read
 well above their last recorded figures on this run (the append
-surface at about twice its S3 reading, recovery at about 1.7
-times), while amend and mass cancel read slower than their S2
-figures. No performance code changed between the S3 pass and
+surface at about twice its slicing-by-8 reading, recovery at about 1.7
+times), while amend and mass cancel read slower than their 2026-11-17
+figures. No performance code changed between the slicing-by-8 pass and
 this one except the streaming rebuild the recovery path shares,
 so per this file's rule the run stands as the new comparison
 point for later runs on this machine class, and its movements
 are readings, not verdicts about the code.
 
-## Programme 9 pass of 2026-11-25 (lane Z1)
+## Criterion 0.8.2 harness pass of 2026-11-25
 
 Measured on the standard GitHub-hosted ubuntu-latest
 runner from bench dispatch run 45601655307 at main
 bcc3f1c5, the first full pass under criterion 0.8.2
-(programme 8, lane Y1 moved the harness from 0.5.1).
-No engine or WAL code has changed since the U2 pass;
+(upgrading the benchmark harness from 0.5.1).
+No engine or WAL code has changed since the 2026-11-19 pass;
 the only change under measurement is the harness
 itself and its black_box source. Slope estimates,
 point estimates as recorded by the harness:
@@ -173,7 +171,7 @@ point estimates as recorded by the harness:
 - snapshot round trip (INV-LAT-8): 1.22 ms,
   741.78 MiB/s.
 
-Against the U2 pass the small operations read slower
+Against the 2026-11-19 pass the small operations read slower
 (add 34.80, cancel 18.64, best_bid_ask 5.77 ns then)
 and depth and the sweep read faster, the same
 two-way movement this file has shown between every
@@ -210,7 +208,7 @@ Per CHECK-DOC-1, hosted-runner readings for the updated suite are
 recorded only from a dispatched `.github/workflows/bench.yml` run on the
 standard `ubuntu-latest` runner class.
 
-## Programme 16 pass of 2026-11-25 (lane AG1)
+## Release 0.3.0 baseline pass of 2026-11-25
 
 Measured on GitHub-hosted `ubuntu-latest` runners
 (bench dispatch run 45707524841 at commit
@@ -220,7 +218,7 @@ the 0.3.0 launch changed hot paths and reworked
 several benchmark measurement windows, so figures
 are recorded as measured under the current harness
 and are not a performance verdict against the
-programme 9 pass; where the windows changed, even
+earlier 2026-11-25 pass; where the windows changed, even
 the direction of a difference is not evidence.
 
 | Benchmark | Measured |
@@ -243,13 +241,13 @@ streaming recovery entry point beside the slice
 form, and the two stand within two percent of each
 other here.
 
-## Programme 26 pass of 2026-11-27 (lane AQ1)
+## Verification pass of 2026-11-27 (8f17d9f4)
 
 Measured on GitHub-hosted `ubuntu-latest` runners
 (bench dispatch run 45963423977 at commit
 8f17d9f4), criterion 0.8.2, slope point estimates.
 No core code changed between this pass and the
-programme 16 pass; the figures are recorded as
+0.3.0 baseline pass; the figures are recorded as
 measured under the current harness and are not a
 performance verdict against any earlier pass,
 since runner variance alone moves these numbers.
@@ -268,7 +266,7 @@ since runner variance alone moves these numbers.
 | recovery from reader (5,000 frames) | 435.40 us (788.52 MiB/s) |
 | snapshot round trip (about 903 KB encoded) | 1.87 ms (481.98 MiB/s) |
 
-## Programme 32 pass (2026-11-27, AW1)
+## Verification pass of 2026-11-27 (4f677eed)
 
 Bench dispatch run 46105905131 at 4f677eed,
 criterion job 140858460736, slope point estimates:
@@ -287,12 +285,12 @@ criterion job 140858460736, slope point estimates:
 | recovery from reader (5,000 frames) | 379.29 us | 905.17 MiB/s |
 | snapshot round trip | 2.23 ms | 405.13 MiB/s |
 
-No core code changed since the programme 26
+No core code changed since the 8f17d9f4
 pass; the figures are recorded as the current
 baseline, and no performance verdict is claimed
 across passes.
 
-## Programme 42 pass (2026-11-28, BG1)
+## Verification pass of 2026-11-28
 
 Bench dispatch run 46194344887 at 57e287b5,
 criterion job 141132073508, slope point estimates:
@@ -311,12 +309,12 @@ criterion job 141132073508, slope point estimates:
 | recovery from reader (5,000 frames) | 337.83 us | 1016.3 MiB/s |
 | snapshot round trip | 1.95 ms | 463.57 MiB/s |
 
-No core code changed since the programme 32
-pass; the figures are recorded as the current
+No core code changed since the 2026-11-27
+passes; the figures are recorded as the current
 baseline, and no performance verdict is claimed
 across passes.
 
-## Programme 54 pass of 2026-11-30 (BS1)
+## Verification pass of 2026-11-30
 
 Bench dispatch run 46565506720 at b916ecea
 (criterion job 142363292749), slope point
@@ -338,11 +336,11 @@ throughput where the bench measures a batch.
 | snapshot round trip | 1.96 ms | 460.08 MiB/s |
 
 No core code has changed since the
-programme 42 pass, so no performance verdict
+2026-11-28 pass, so no performance verdict
 is claimed across passes; the figures stand
 as the current runner's record.
 
-## Programme 61 pass of 2026-12-02 (BZ1)
+## Verification pass of 2026-12-02
 
 Bench dispatch run 46849301537 at 4bcc2d8f
 (criterion job 143349560347), slope point
@@ -364,7 +362,7 @@ throughput where the bench measures a batch.
 | snapshot round trip | 2.19 ms | 411.71 MiB/s |
 
 No core code has changed since the
-programme 42 pass, documentation comments
+2026-11-28 pass, documentation comments
 aside, so no performance verdict is claimed
 across passes; the figures stand as the
 current runner's record.
@@ -375,4 +373,4 @@ Dispatch the benchmarks workflow (.github/workflows/bench.yml)
 against the main head to be measured, then update this file in a
 new dated section with the new run id, the commit, and the same
 table. An optimisation lands only with before and after figures
-from runs on this machine class, per lane R5 of docs/ROADMAP.md.
+from runs on this machine class.

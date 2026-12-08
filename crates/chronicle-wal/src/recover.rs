@@ -497,7 +497,7 @@ mod tests {
 
     #[test]
     fn streaming_recovery_matches_slice_recovery() {
-        // Lane T1: recover_from_reader over the same bytes yields
+        // recover_from_reader over the same bytes yields
         // the identical report and the identical recovered state as
         // recover, across the plain, snapshot-seamed, torn-tail,
         // and empty shapes.

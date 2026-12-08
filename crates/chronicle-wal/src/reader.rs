@@ -579,7 +579,7 @@ mod tests {
 
     #[test]
     fn streaming_scan_matches_scan_log_at_every_cut_and_chunking() {
-        // Lane S5: the streaming scanner is the whole-slice scan
+        // The streaming scanner is the whole-slice scan
         // under chunking. Every truncation of the fixture log (so
         // every torn shape the section 9.5 table decides) streams
         // to exactly the scan_log outcome at chunk sizes that split

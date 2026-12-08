@@ -1,6 +1,6 @@
 name: deep mutation
 
-# Roadmap programme 2, lane S6 (docs/ROADMAP.md): the mutation
+# Deep decoder mutation sweep: the mutation
 # harness in the regular CI jobs runs at the standard volume
 # (3,000 cases per WAL surface, 1,500 per snapshot surface). This
 # manually dispatched workflow raises the volume to 100,000 and
@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Programme 3 lane T3: the seed rotates per dispatch. An
+      # The seed rotates per dispatch. An
       # explicit seed input wins; otherwise the run number derives
       # one, so successive deep runs explore new mutation streams.
       # The seed in force is echoed here and printed in any panic

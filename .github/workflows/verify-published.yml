@@ -4,7 +4,7 @@ name: verify-published
 # consumes them (docs/ROADMAP.md, direction calls DC-1 and DC-5).
 # Run by manual dispatch after a release, and weekly on a schedule
 # so a toolchain or registry change that breaks stranger consumption
-# surfaces on its own (programme 4, lane U3). Four jobs cover a
+# surfaces on its own. Four jobs cover a
 # scratch Rust binary against chronicle-core and chronicle-wal,
 # cargo install of chronicle-lob-cli, pip install of
 # chronicle-lob from PyPI, and install.sh run against the
@@ -19,7 +19,7 @@ on:
       version:
         description: "Published release version to verify"
         required: true
-        default: "0.3.5"
+        default: "0.3.6"
   schedule:
     - cron: "17 6 * * 1"
 
@@ -31,7 +31,7 @@ env:
   RUST_BACKTRACE: "1"
   # The fallback restates the workflow_dispatch input default above, since
   # scheduled runs carry no inputs. Keep the two in step at a release bump.
-  CHRONICLE_VERSION: ${{ inputs.version || '0.3.5' }}
+  CHRONICLE_VERSION: ${{ inputs.version || '0.3.6' }}
 
 jobs:
   scratch-project:
