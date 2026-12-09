@@ -367,6 +367,31 @@ aside, so no performance verdict is claimed
 across passes; the figures stand as the
 current runner's record.
 
+## Verification pass of 2026-12-09 (v0.4.0)
+
+Bench dispatch run 48361920871 at 7fe82857
+(criterion job 148510495944), slope point
+estimates, per-element values derived from
+throughput where the bench measures a batch.
+
+| Benchmark | Time | Throughput |
+| --- | --- | --- |
+| add | 44.48 ns | 22.480 Melem/s |
+| cancel | 24.04 ns | 41.598 Melem/s |
+| best_bid_ask | 11.75 ns | 85.141 Melem/s |
+| amend | 26.24 ns | 38.115 Melem/s |
+| mass cancel | 74.47 ns/order (59.58 us/call, batch of 800) | 13.429 Melem/s |
+| sweep | 18.00 us | 33.327 Melem/s |
+| depth | 391.61 ns | 255.36 Melem/s |
+| wal_append | 42.53 ns/frame | 1.5765 GiB/s |
+| recovery | 402.23 us | 853.55 MiB/s |
+| recovery from reader | 421.29 us | 814.94 MiB/s |
+| snapshot round trip | 1.84 ms | 489.77 MiB/s |
+
+No core matching-engine code changed since the
+2026-12-02 pass; the figures stand as the v0.4.0
+runner record on ubuntu-latest.
+
 ## Refreshing the baseline
 
 Dispatch the benchmarks workflow (.github/workflows/bench.yml)
