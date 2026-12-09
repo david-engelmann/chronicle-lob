@@ -31,6 +31,12 @@ for ext in svg png gif; do
   done
 done
 
+if [ -d "$repo_root/playground/pkg" ]; then
+  mkdir -p "$repo_root/book/src/playground/pkg"
+  cp -R "$repo_root/playground/pkg/." "$repo_root/book/src/playground/pkg/"
+  rm -f "$repo_root/book/src/playground/pkg/.gitignore"
+fi
+
 python3 - "$src_docs" <<'PY'
 import pathlib
 import re

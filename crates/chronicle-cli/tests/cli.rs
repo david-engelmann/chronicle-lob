@@ -924,6 +924,7 @@ fn completions_supports_all_shells_and_covers_parser_surface() {
             "verify",
             "snapshot",
             "checkpoint",
+            "inspect",
             "bench",
             "completions"
         ]
@@ -997,4 +998,70 @@ fn completions_rejects_invalid_or_missing_shell_with_exit_2() {
     let missing = run_cli(&["completions"]);
     assert_eq!(missing.status.code(), Some(2));
     assert_eq!(missing.stdout, b"");
+}
+
+#[test]
+fn inspect_reports_wal_and_snapshot_and_detects_corruption() {
+    let session = build_session("inspect");
+    let wal_str = session.wal.to_str().expect("utf-8 path");
+    let snap_str = session.snapshot.to_str().expect("utf-8 path");
+
+    let wal_human = run_cli(&["inspect", wal_str]);
+    assert_eq!(wal_human.status.code(), Some(0));
+    let wal_stdout = stdout_of(&wal_human);
+    assert!(wal_stdout.contains("kind: wal"));
+    assert!(wal_stdout.contains("verdict: ok"));
+
+    let wal_json = run_cli(&["inspect", wal_str, "--json"]);
+    assert_eq!(wal_json.status.code(), Some(0));
+    let wal_val: serde_json::Value =
+        serde_json::from_slice(&wal_json.stdout).expect("valid wal inspect json");
+    assert_eq!(wal_val["kind"], "wal");
+    assert_eq!(wal_val["verdict"], "ok");
+    assert_eq!(wal_val["first_seq"], 1);
+    assert!(wal_val["frames"].as_u64().unwrap_or(0) > 0);
+
+    let snap_json = run_cli(&["inspect", snap_str, "--json"]);
+    assert_eq!(snap_json.status.code(), Some(0));
+    let snap_val: serde_json::Value =
+        serde_json::from_slice(&snap_json.stdout).expect("valid snapshot inspect json");
+    assert_eq!(snap_val["kind"], "snapshot");
+    assert_eq!(snap_val["verdict"], "ok");
+    assert_eq!(snap_val["version"], 1);
+    assert_eq!(snap_val["config"]["grid_len"], 640);
+
+    // Torn tail on WAL is cleanly discarded (exit 0).
+    let mut torn_bytes = fs::read(&session.wal).expect("read wal");
+    torn_bytes.extend_from_slice(&[0x43, 0x57, 0x41, 0x4C, 1, 0, 32, 0]);
+    let torn_path = session.dir.join("torn.wal");
+    fs::write(&torn_path, &torn_bytes).expect("write torn wal");
+    let torn_json = run_cli(&["inspect", torn_path.to_str().expect("utf-8"), "--json"]);
+    assert_eq!(torn_json.status.code(), Some(0));
+    let torn_val: serde_json::Value =
+        serde_json::from_slice(&torn_json.stdout).expect("valid torn json");
+    assert_eq!(torn_val["discarded_trailing_bytes"], 8);
+
+    // Bit flip in WAL exits 1.
+    let mut bad_wal = fs::read(&session.wal).expect("read wal");
+    bad_wal[35] ^= 0x01;
+    let bad_wal_path = session.dir.join("bad.wal");
+    fs::write(&bad_wal_path, &bad_wal).expect("write bad wal");
+    let bad_out = run_cli(&["inspect", bad_wal_path.to_str().expect("utf-8")]);
+    assert_eq!(bad_out.status.code(), Some(1));
+    assert!(stdout_of(&bad_out).contains("verdict: corrupt"));
+
+    // Bit flip in snapshot exits 1.
+    let mut bad_snap = fs::read(&session.snapshot).expect("read snapshot");
+    let last = bad_snap.len() - 1;
+    bad_snap[last] ^= 0x80;
+    let bad_snap_path = session.dir.join("bad.snap");
+    fs::write(&bad_snap_path, &bad_snap).expect("write bad snap");
+    let bad_snap_out = run_cli(&["inspect", bad_snap_path.to_str().expect("utf-8")]);
+    assert_eq!(bad_snap_out.status.code(), Some(1));
+    assert!(stdout_of(&bad_snap_out).contains("verdict: corrupt"));
+
+    // Missing file exits 2.
+    let missing_path = session.dir.join("missing.wal");
+    let missing_out = run_cli(&["inspect", missing_path.to_str().expect("utf-8")]);
+    assert_eq!(missing_out.status.code(), Some(2));
 }

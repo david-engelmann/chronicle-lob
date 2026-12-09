@@ -36,8 +36,8 @@ Add `chronicle-core` (and optionally `chronicle-wal`) to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-chronicle-core = "0.3"
-chronicle-wal = "0.3"
+chronicle-core = "0.4"
+chronicle-wal = "0.4"
 ```
 
 Construct a `Book` with fixed arena capacity (`max_orders`) and integer tick grid parameters (`grid_len` must be a multiple of `64`), preallocate one `Vec<ExecutionEvent>` buffer for steady-state reuse, and submit commands:

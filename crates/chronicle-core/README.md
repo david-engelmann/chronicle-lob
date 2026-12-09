@@ -16,7 +16,7 @@ Add the crate to a Cargo manifest, build a book from a `BookConfig`, and drive i
 
 ```toml
 [dependencies]
-chronicle-core = "0.3"
+chronicle-core = "0.4"
 ```
 
 ```rust

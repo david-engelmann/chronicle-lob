@@ -18,8 +18,8 @@ Add the crate alongside chronicle-core, append accepted commands through a `WalW
 
 ```toml
 [dependencies]
-chronicle-core = "0.3"
-chronicle-wal = "0.3"
+chronicle-core = "0.4"
+chronicle-wal = "0.4"
 ```
 
 ```rust

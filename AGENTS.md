@@ -27,7 +27,7 @@ Skip `docs/ROADMAP.md` unless you are specifically auditing historical post-Mile
 
 ## Driving `chronicle-cli` from scripts and tool calls
 
-`chronicle-cli` (installed from crates.io package `chronicle-lob-cli`, PyPI `chronicle-lob`, or `install.sh`) exposes six deterministic subcommands: `verify`, `replay`, `snapshot`, `checkpoint`, `bench`, and `completions`.
+`chronicle-cli` (installed from crates.io package `chronicle-lob-cli`, PyPI `chronicle-lob`, or `install.sh`) exposes seven deterministic subcommands: `verify`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, and `completions`.
 
 ### Configuration vs snapshot flags
 
@@ -53,7 +53,7 @@ Passing both `--snapshot` and explicit grid flags is a usage error (`exit 2`) by
 `python/chronicle_lob/__init__.py` provides zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 binary codecs alongside typed `chronicle-cli` wrappers:
 
 - **Pure-Python binary codecs (no subprocess required):** `WalBuilder`, `read_wal_frames`, `iter_wal_frames`, `read_snapshot_header`, `crc32c`, `BookSpec`.
-- **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `replay`, `snapshot`, `checkpoint`, `bench`, `completions`, `version`.
+- **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`, `version`.
 
 See [examples/market_session_and_replay.py](examples/market_session_and_replay.py) for a complete runnable workflow.
 

@@ -15,6 +15,7 @@ Every subcommand accepts `--seed <U64>` (default `0`) and honours the `SIM_SEED`
 | `replay` | Stream a WAL onto a fresh or snapshot-backed `Book` and write `seed=<N>` followed by formatted `ExecutionEvent` lines to `stdout` (exits `0` cleanly on `BrokenPipe`). | `--wal <PATH>` plus either `--snapshot <PATH>` or grid flags |
 | `snapshot` | Stream-recover a `Book` from a WAL (and optional base snapshot) and write an atomic `CSNP` v1 snapshot via `.tmp` write, `fsync`, and `rename`. | `--wal <PATH>`, `--out <PATH>`, plus either `--snapshot <PATH>` or grid flags |
 | `checkpoint` | Write a new snapshot, verify it by reloading and checking `next_seq` from disk, and only then rename `<wal>` to `<wal>.archive-<last_included_seq>`. | `--wal <PATH>`, `--out <PATH>`, plus either `--snapshot <PATH>` or grid flags |
+| `inspect` | Inspect a single `CWAL` v1 WAL or `CSNP` v1 snapshot (header config, sequence bounds, torn crash-tail bytes, and command counts). | `<PATH>` (optional `--json`) |
 | `bench` | Run `N` deterministic `SplitMix64`-generated commands (`Limit`, `Ioc`, `Fok`, `PostOnly`, amends, cancels, mass cancels) against a `65,536`-slot book. | Optional `--ops <N>`, `--seed <U64>`, `--json` |
 | `completions` | Emit deterministic shell completion script to `stdout`. | `<bash\|zsh\|fish\|powershell\|pwsh>` |
 

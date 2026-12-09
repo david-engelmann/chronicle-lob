@@ -14,6 +14,7 @@
   </p>
   <p>
     <a href="https://david-engelmann.github.io/chronicle-lob/">Documentation Book</a> ·
+    <a href="https://david-engelmann.github.io/chronicle-lob/playground.html">WASM Playground</a> ·
     <a href="https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md">Architecture</a> ·
     <a href="https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md">Invariants</a> ·
     <a href="https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md">Benchmarks</a> ·
@@ -76,8 +77,8 @@ One `Book` prices one instrument on one tick grid. The table below lists what th
 
 ```toml
 [dependencies]
-chronicle-core = "0.3"
-chronicle-wal = "0.3" # optional: CWAL v1 log, CSNP v1 snapshots, and 8 KiB streaming recovery
+chronicle-core = "0.4"
+chronicle-wal = "0.4" # optional: CWAL v1 log, CSNP v1 snapshots, and 8 KiB streaming recovery
 ```
 
 ```rust
@@ -177,6 +178,9 @@ Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that al
 # Verify a snapshot + WAL seam in ~8 KiB RAM (exit 0 healthy, 1 corrupt, 2 usage/IO)
 chronicle-cli verify --wal session.wal --snapshot session.snap
 
+# Inspect headers, sequence bounds, and command counts for a WAL or snapshot
+chronicle-cli inspect session.wal --json
+
 # Replay deterministic execution events from a snapshot checkpoint
 chronicle-cli replay --wal session.wal --snapshot session.snap
 
@@ -227,11 +231,11 @@ Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chr
 | --- | --- | --- |
 | [`chronicle-core`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-core/README.md) | [crates.io](https://crates.io/crates/chronicle-core) · [docs.rs](https://docs.rs/chronicle-core) | Zero-dependency matching engine, 64-ary bitmaps, SoA arena, and `EventBuffer` (`#![forbid(unsafe_code)]`). |
 | [`chronicle-wal`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-wal/README.md) | [crates.io](https://crates.io/crates/chronicle-wal) · [docs.rs](https://docs.rs/chronicle-wal) | `CWAL` v1 writer/scanner, atomic `CSNP` v1 snapshots, and ~8 KiB streaming crash recovery (`std` only). |
-| [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `replay`, `snapshot`, `checkpoint`, `bench`, `completions`). |
+| [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`). |
 | [`chronicle-lob`](https://pypi.org/project/chronicle-lob/) | [PyPI](https://pypi.org/project/chronicle-lob/) | Pure-Python `CWAL` / `CSNP` binary codecs and typed `chronicle-cli` SDK. |
 
 - **Specifications.** [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) · [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) · [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md)
-- **Guides & Context.** [Published Documentation Book](https://david-engelmann.github.io/chronicle-lob/) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/DESIGN-NOTES.md) · [`docs/COMPARISON.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) · [`AGENTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/AGENTS.md)
+- **Guides & Context.** [Published Documentation Book](https://david-engelmann.github.io/chronicle-lob/) · [Interactive WASM Playground](https://david-engelmann.github.io/chronicle-lob/playground.html) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/DESIGN-NOTES.md) · [`docs/COMPARISON.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) · [`AGENTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/AGENTS.md)
 - **Project Policies.** [`SECURITY.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/SECURITY.md) · [`CONTRIBUTING.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/CONTRIBUTING.md) · [`CHANGELOG.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/CHANGELOG.md)
 
 ## Related projects

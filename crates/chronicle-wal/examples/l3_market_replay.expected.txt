@@ -1,0 +1,7 @@
+after-amend-l3-100: 2@6,3@4,1@12
+snapshot: seq=5 orders=4
+live-l3-100: 1@10
+live-depth-bid: 100=10(1) 99=5(1)
+recovery: skipped=5 applied=3 last_seq=8
+recovered-l3-100: 1@10
+match: yes
