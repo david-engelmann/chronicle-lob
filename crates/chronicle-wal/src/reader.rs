@@ -34,6 +34,9 @@ pub struct ScannedFrame {
 pub struct ScanOutcome {
     /// Every complete, valid frame, in log order.
     pub frames: Vec<ScannedFrame>,
+    /// Total bytes occupied by complete, valid frames before any
+    /// discarded crash tail.
+    pub valid_bytes: u64,
     /// Trailing bytes discarded as a torn crash tail (section 9.5).
     /// Zero for a log that ends exactly on a frame boundary.
     pub discarded_trailing_bytes: usize,
@@ -48,6 +51,9 @@ pub struct ScanReport {
     /// Sequence number of the last complete frame, or `None` when the
     /// log contained no complete frames.
     pub last_seq: Option<u64>,
+    /// Total bytes occupied by complete, valid frames before any
+    /// discarded crash tail.
+    pub valid_bytes: u64,
     /// Trailing bytes discarded as a torn crash tail (section 9.5).
     /// Zero for a log that ends exactly on a frame boundary.
     pub discarded_trailing_bytes: usize,
@@ -93,6 +99,7 @@ pub fn scan_log(bytes: &[u8]) -> Result<ScanOutcome, WalError> {
             crate::frame::FrameParse::CrashBoundary { discarded } => {
                 return Ok(ScanOutcome {
                     frames,
+                    valid_bytes: u64::try_from(pos).unwrap_or(u64::MAX),
                     discarded_trailing_bytes: discarded,
                 });
             }
@@ -100,6 +107,7 @@ pub fn scan_log(bytes: &[u8]) -> Result<ScanOutcome, WalError> {
     }
     Ok(ScanOutcome {
         frames,
+        valid_bytes: u64::try_from(pos).unwrap_or(u64::MAX),
         discarded_trailing_bytes: 0,
     })
 }
@@ -273,6 +281,7 @@ where
     let mut chunk = [0u8; 8192];
     let mut frame_count = 0u64;
     let mut last_seq = None;
+    let mut total_bytes_read = 0u64;
     loop {
         let read = match reader.read(&mut chunk) {
             Ok(n) => n,
@@ -282,6 +291,7 @@ where
         if read == 0 {
             break;
         }
+        total_bytes_read = total_bytes_read.saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
         scanner.feed(&chunk[..read], &mut frames)?;
         for &frame in &frames {
             last_seq = Some(frame.seq);
@@ -296,9 +306,12 @@ where
         frame_count += 1;
         on_frame(frame)?;
     }
+    let valid_bytes = total_bytes_read
+        .saturating_sub(u64::try_from(discarded_trailing_bytes).unwrap_or(u64::MAX));
     Ok(ScanReport {
         frame_count,
         last_seq,
+        valid_bytes,
         discarded_trailing_bytes,
     })
 }
@@ -324,6 +337,7 @@ pub fn scan_reader(reader: impl Read) -> Result<ScanOutcome, WalError> {
     })?;
     Ok(ScanOutcome {
         frames,
+        valid_bytes: report.valid_bytes,
         discarded_trailing_bytes: report.discarded_trailing_bytes,
     })
 }
@@ -571,8 +585,12 @@ mod tests {
             scanner.feed(chunk, &mut frames)?;
         }
         let discarded_trailing_bytes = scanner.finish(&mut frames)?;
+        let valid_bytes = u64::try_from(bytes.len())
+            .unwrap_or(u64::MAX)
+            .saturating_sub(u64::try_from(discarded_trailing_bytes).unwrap_or(u64::MAX));
         Ok(ScanOutcome {
             frames,
+            valid_bytes,
             discarded_trailing_bytes,
         })
     }

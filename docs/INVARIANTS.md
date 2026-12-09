@@ -1,6 +1,6 @@
 # chronicle-lob Invariants and Traceability Matrix
 
-Status: Milestone 0, normative. DECISIONS.md Q7 requires this matrix:
+Normative invariant catalog for `chronicle-lob`:
 every formal safety, durability, and latency invariant maps 1-to-1 to the
 exact property test, fault oracle, or benchmark that enforces it.
 

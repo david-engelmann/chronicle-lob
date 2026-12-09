@@ -1,8 +1,6 @@
 # chronicle-lob Architecture
 
-Status: Milestone 0 design, locked decisions in DECISIONS.md.
-This document is the design contract for Milestones 1 to 4. Where code and
-this document disagree after a milestone sync, the milestone is not done.
+Normative architecture specification for `chronicle-lob`.
 docs/INVARIANTS.md carries the formal invariant list and the 1-to-1
 traceability matrix to the tests, fault oracles, and benchmarks that
 enforce each invariant.
@@ -365,9 +363,7 @@ number of events written.
 
 - add_order(order_id, participant, side, order_type, price, qty, stp, events):
   in the typed API `stp` is `Option<StpPolicy>`, where `None` selects
-  `BookConfig.default_stp` (section 3.3). (Milestone 2 sync: the
-  Milestone 1 interim signature omitted this parameter; it is restored
-  at its documented position.)
+  `BookConfig.default_stp` (section 3.3).
 - cancel_order(order_id, events)
 - cancel_by_participant(participant, events)
 - amend_order(order_id, new_price, new_qty, events)
@@ -400,8 +396,8 @@ could do:
   STP would cancel do not count as executable).
 - For every order type: the worst-case event count of the match, found
   by a read-only walk of the levels and orders the sweep would touch.
-  The bound is exact for every order type (Milestone 2 entry condition
-  m3): one Trade event per resting order the sweep trades with, one
+  The bound is exact for every order type: one
+  Trade event per resting order the sweep trades with, one
   Filled event per resting order the sweep would fully fill, one
   Cancelled event per resting order STP would cancel, and one terminal
   event for the incoming order (Accepted, Filled, Expired, or
@@ -416,9 +412,7 @@ could do:
   exist after the sweep, counting the slots the sweep itself frees
   (makers it fills plus resting orders STP cancels).
   An order that fills completely needs no slot and is never rejected
-  for capacity. (Milestone 1 sync: this check lives in preflight, not
-  phase 1, because only the sweep walk knows whether a remainder
-  rests.)
+  for capacity (checked in preflight after simulating the sweep).
 
 Phase 3, execution. Assign the seq, append nothing yet, run the match
 loop of section 7.3, then emit the lifecycle events in the fixed order
@@ -529,9 +523,7 @@ If preflight finds the spare capacity too small, the command returns
 EventBufferFull { needed, available } before mutating anything,
 including seq. The caller can retry the identical command with a
 larger buffer and get the identical result, which the property tests
-assert (INV-EVENT-2). (Milestone 1 sync: the buffer borrows a Vec
-rather than a raw slice, because a slice of events would force the
-caller to pre-fill dummy events; the capacity contract is unchanged.)
+assert (INV-EVENT-2).
 
 ### 7.7 L2 depth queries
 

@@ -20,6 +20,7 @@ __all__ = [
     "CheckpointReport",
     "ChronicleError",
     "InspectReport",
+    "RepairReport",
     "ReplayEvent",
     "ReplayReport",
     "SnapshotHeader",
@@ -36,6 +37,7 @@ __all__ = [
     "iter_wal_frames",
     "read_snapshot_header",
     "read_wal_frames",
+    "repair",
     "replay",
     "snapshot",
     "verify",
@@ -210,6 +212,24 @@ class BenchReport:
     live_orders: int
     best_bid: int | None
     best_ask: int | None
+    ops_per_sec: int | None = None
+    p50_ns: int | None = None
+    p95_ns: int | None = None
+    p99_ns: int | None = None
+    p99_9_ns: int | None = None
+    p99_99_ns: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RepairReport:
+    """Repair outcome from ``chronicle-cli repair``."""
+
+    verdict: str
+    repaired: bool
+    frames: int
+    last_seq: int
+    valid_bytes: int
+    discarded_trailing_bytes: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -857,13 +877,14 @@ def bench(
     *,
     ops: int = 100_000,
     seed: int = 0,
+    latency: bool = False,
     binary: PathInput | None = None,
 ) -> BenchReport:
     """Run ``chronicle-cli bench --json`` and return a typed ``BenchReport``."""
-    proc = _run_cli(
-        ["bench", "--ops", str(ops), "--seed", str(seed), "--json"],
-        binary=binary,
-    )
+    args = ["bench", "--ops", str(ops), "--seed", str(seed), "--json"]
+    if latency:
+        args.append("--latency")
+    proc = _run_cli(args, binary=binary)
     if proc.returncode != 0:
         raise ChronicleError(
             proc.stderr.strip() or "chronicle-cli bench failed",
@@ -879,6 +900,35 @@ def bench(
         live_orders=int(data["live_orders"]),
         best_bid=data["best_bid"],
         best_ask=data["best_ask"],
+        ops_per_sec=int(data["ops_per_sec"]) if "ops_per_sec" in data else None,
+        p50_ns=int(data["p50_ns"]) if "p50_ns" in data else None,
+        p95_ns=int(data["p95_ns"]) if "p95_ns" in data else None,
+        p99_ns=int(data["p99_ns"]) if "p99_ns" in data else None,
+        p99_9_ns=int(data["p99_9_ns"]) if "p99_9_ns" in data else None,
+        p99_99_ns=int(data["p99_99_ns"]) if "p99_99_ns" in data else None,
+    )
+
+
+def repair(
+    wal_path: PathInput,
+    *,
+    binary: PathInput | None = None,
+) -> RepairReport:
+    """Truncate any clean trailing torn crash tail from ``wal_path`` via ``chronicle-cli repair --json``."""
+    proc = _run_cli(["repair", "--wal", os.fspath(wal_path), "--json"], binary=binary)
+    if proc.returncode != 0:
+        raise ChronicleError(
+            proc.stderr.strip() or proc.stdout.strip() or "chronicle-cli repair failed",
+            exit_code=proc.returncode,
+        )
+    data = json.loads(proc.stdout)
+    return RepairReport(
+        verdict=str(data["verdict"]),
+        repaired=bool(data["repaired"]),
+        frames=int(data["frames"]),
+        last_seq=int(data["last_seq"]),
+        valid_bytes=int(data["valid_bytes"]),
+        discarded_trailing_bytes=int(data["discarded_trailing_bytes"]),
     )
 
 

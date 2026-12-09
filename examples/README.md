@@ -28,6 +28,7 @@ Each drill asserts its own results and prints one summary line when every check 
 
 ```text
 session ok: frames=7 raw_bytes=472 snapshot_bytes=13948 trades=2 post_seam_seq=8
+l3 replay ok: frames=8 fills=2 live_orders=3
 crash recovery drill ok: discarded=19 corrupt_exit=1 checkpoint_seq=4 bench_ops=1000
 ```
 
@@ -108,12 +109,12 @@ cargo build --locked -p chronicle-lob-cli --bin chronicle-cli
 ./target/debug/chronicle-cli bench --ops 100000 --seed 8 --json
 ```
 
-The standard output, captured at main f8695350.
+The standard output, captured from a release build:
 
 ```text
-{"applied":71947,"best_ask":288,"best_bid":263,"live_orders":30,"ops":100000,"rejected":28053,"seed":7,"trades":38005}
-{"applied":71947,"best_ask":288,"best_bid":263,"live_orders":30,"ops":100000,"rejected":28053,"seed":7,"trades":38005}
-{"applied":72025,"best_ask":295,"best_bid":274,"live_orders":29,"ops":100000,"rejected":27975,"seed":8,"trades":37574}
+{"applied":61214,"best_ask":297,"best_bid":277,"live_orders":620,"ops":100000,"rejected":38786,"seed":7,"trades":35626}
+{"applied":61214,"best_ask":297,"best_bid":277,"live_orders":620,"ops":100000,"rejected":38786,"seed":7,"trades":35626}
+{"applied":62130,"best_ask":295,"best_bid":292,"live_orders":649,"ops":100000,"rejected":37870,"seed":8,"trades":36151}
 ```
 
 [docs/DESIGN-NOTES.md](../docs/DESIGN-NOTES.md) runs the same check at one million commands on a release build.

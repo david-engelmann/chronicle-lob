@@ -44,7 +44,7 @@ Yes. `LogScanner`, `scan_reader_with`, and `recover_from_reader` stream input in
 - **Quantity reduction at the same price** (`new_price == old_price` and `0 < new_qty < old_qty`) updates the order in place and preserves its exact FIFO queue position.
 - **Identical price and quantity** (`new_price == old_price` and `new_qty == old_qty`) leaves queue position and book aggregates unchanged while consuming one sequence number and emitting one `Amended` event.
 - **Quantity increase or price change** moves the order to the tail of the target price level behind existing resting liquidity.
-- **Crossing amend** (a bid amended at or above `best_ask`, or an ask amended at or below `best_bid`) is rejected atomically with `BookError::PriceCrossesSpread` (`INV-BOOK-1`, `INV-ORD-4`).
+- **Crossing amend** (a bid amended at or above `best_ask`, or an ask amended at or below `best_bid`) is rejected atomically with `BookError::AmendWouldCross` (`INV-BOOK-1`, `INV-ORD-4`).
 
 ## Why is the Cargo package named `chronicle-lob-cli` while the binary is `chronicle-cli`?
 

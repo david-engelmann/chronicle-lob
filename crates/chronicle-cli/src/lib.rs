@@ -33,6 +33,7 @@ use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
+use std::time::Instant;
 
 use chronicle_core::{
     Book, BookConfig, CancelReason, EventBuffer, ExecutionEvent, OrderId, OrderType, ParticipantId,
@@ -40,7 +41,7 @@ use chronicle_core::{
 };
 use chronicle_wal::{
     ScannedFrame, WalCommand, WalError, decode_snapshot, load_snapshot, recover_from_reader,
-    save_snapshot, scan_reader_with, snapshot_config,
+    repair_wal, save_snapshot, scan_reader_with, snapshot_config,
 };
 use clap::{Arg, ArgMatches, Command};
 
@@ -133,6 +134,38 @@ impl std::error::Error for VerifyError {
             Self::Corrupt { error, .. } => Some(error),
         }
     }
+}
+
+/// Summary returned by [`repair`] after inspecting and truncating a torn WAL tail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RepairSummary {
+    /// Complete valid frames retained in the repaired log.
+    pub frames: u64,
+    /// Sequence number of the last complete valid frame, or `0` for an empty log.
+    pub last_seq: u64,
+    /// Byte length of the clean prefix preserved after truncation.
+    pub valid_bytes: u64,
+    /// Number of torn trailing bytes removed (`0` if the log was already clean).
+    pub discarded_trailing_bytes: usize,
+    /// Whether the log was modified on disk.
+    pub repaired: bool,
+}
+
+/// Optional wall-clock latency breakdown emitted when `chronicle-cli bench --latency` is requested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BenchLatencyStats {
+    /// Mean sustained throughput across the workload in commands per second.
+    pub ops_per_sec: u64,
+    /// 50th percentile per-command latency in nanoseconds.
+    pub p50_ns: u64,
+    /// 95th percentile per-command latency in nanoseconds.
+    pub p95_ns: u64,
+    /// 99th percentile per-command latency in nanoseconds.
+    pub p99_ns: u64,
+    /// 99.9th percentile per-command latency in nanoseconds.
+    pub p99_9_ns: u64,
+    /// 99.99th percentile per-command latency in nanoseconds.
+    pub p99_99_ns: u64,
 }
 
 /// Summary returned by [`snapshot`] after writing an atomic snapshot file.
@@ -281,7 +314,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
     local i=1
     while [[ ${i} -lt ${COMP_CWORD} ]]; do
         case "${COMP_WORDS[i]}" in
-            replay|verify|snapshot|checkpoint|inspect|bench|completions)
+            replay|verify|repair|snapshot|checkpoint|inspect|bench|completions)
                 subcmd="${COMP_WORDS[i]}"
                 break
                 ;;
@@ -297,7 +330,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
         if [[ "${cur}" == -* ]]; then
             COMPREPLY=( $(compgen -W "--seed --help -h --version -V" -- "${cur}") )
         else
-            COMPREPLY=( $(compgen -W "replay verify snapshot checkpoint inspect bench completions" -- "${cur}") )
+            COMPREPLY=( $(compgen -W "replay verify repair snapshot checkpoint inspect bench completions" -- "${cur}") )
         fi
         return 0
     fi
@@ -306,6 +339,9 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
         replay|verify)
             COMPREPLY=( $(compgen -W "--wal --snapshot --max-orders --grid-len --tick-size --grid-start-tick --default-stp --seed --help -h" -- "${cur}") )
             ;;
+        repair)
+            COMPREPLY=( $(compgen -W "--wal --json --seed --help -h" -- "${cur}") )
+            ;;
         snapshot|checkpoint)
             COMPREPLY=( $(compgen -W "--wal --snapshot --out --max-orders --grid-len --tick-size --grid-start-tick --default-stp --seed --help -h" -- "${cur}") )
             ;;
@@ -313,7 +349,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
             COMPREPLY=( $(compgen -f -W "--json --seed --help -h" -- "${cur}") )
             ;;
         bench)
-            COMPREPLY=( $(compgen -W "--ops --json --seed --help -h" -- "${cur}") )
+            COMPREPLY=( $(compgen -W "--ops --json --latency --seed --help -h" -- "${cur}") )
             ;;
         completions)
             if [[ "${cur}" == -* ]]; then
@@ -338,7 +374,7 @@ _chronicle_cli() {
         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
         '(-h --help)'{-h,--help}'[Print help]' \
         '(-V --version)'{-V,--version}'[Print version]' \
-        '1:subcommand:((replay\:"Apply a write-ahead log and print the event stream" verify\:"Report the sequence and checksum health of a log and snapshot pair" snapshot\:"Write a snapshot from a write-ahead log and optional base snapshot" checkpoint\:"Write a verified snapshot and archive the log it covers" inspect\:"Inspect headers, sequence bounds, and command counts for a WAL or snapshot" bench\:"Run a seeded synthetic load against a fresh book" completions\:"Write shell completion scripts to standard output"))' \
+        '1:subcommand:((replay\:"Apply a write-ahead log and print the event stream" verify\:"Report the sequence and checksum health of a log and snapshot pair" repair\:"Truncate any clean trailing torn crash bytes from a write-ahead log" snapshot\:"Write a snapshot from a write-ahead log and optional base snapshot" checkpoint\:"Write a verified snapshot and archive the log it covers" inspect\:"Inspect headers, sequence bounds, and command counts for a WAL or snapshot" bench\:"Run a seeded synthetic load against a fresh book" completions\:"Write shell completion scripts to standard output"))' \
         '*::arg:->args'
 
     case "$state" in
@@ -353,6 +389,13 @@ _chronicle_cli() {
                         '--tick-size[Quote units per tick]:tick_size:' \
                         '--grid-start-tick[Tick value of the first grid level]:grid_start_tick:' \
                         '--default-stp[Default self-trade prevention policy]:policy:(cancel-incoming cancel-resting cancel-both)' \
+                        '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
+                        '(-h --help)'{-h,--help}'[Print help]'
+                    ;;
+                repair)
+                    _arguments \
+                        '--wal[Write-ahead log file]:wal:_files' \
+                        '--json[Print the summary as JSON]' \
                         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
                         '(-h --help)'{-h,--help}'[Print help]'
                     ;;
@@ -380,6 +423,7 @@ _chronicle_cli() {
                     _arguments \
                         '--ops[Number of generated commands to apply]:ops:' \
                         '--json[Print the summary as JSON]' \
+                        '--latency[Measure per-operation latency percentiles (p50..p99.99)]' \
                         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
                         '(-h --help)'{-h,--help}'[Print help]'
                     ;;
@@ -397,7 +441,7 @@ _chronicle_cli() {
 _chronicle_cli "$@"
 "#;
 
-const FISH_COMPLETIONS: &str = r#"set -l __chronicle_subcommands replay verify snapshot checkpoint inspect bench completions
+const FISH_COMPLETIONS: &str = r#"set -l __chronicle_subcommands replay verify repair snapshot checkpoint inspect bench completions
 
 complete -c chronicle-cli -f
 complete -c chronicle-cli -l seed -r -d 'Seed for seeded work; honours SIM_SEED'
@@ -406,11 +450,15 @@ complete -c chronicle-cli -s V -l version -d 'Print version'
 
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a replay -d 'Apply a write-ahead log and print the event stream'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a verify -d 'Report the sequence and checksum health of a log and snapshot pair'
+complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a repair -d 'Truncate any clean trailing torn crash bytes from a write-ahead log'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a snapshot -d 'Write a snapshot from a write-ahead log and optional base snapshot'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a checkpoint -d 'Write a verified snapshot and archive the log it covers'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a inspect -d 'Inspect headers, sequence bounds, and command counts for a WAL or snapshot'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a bench -d 'Run a seeded synthetic load against a fresh book'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a completions -d 'Write shell completion scripts to standard output'
+
+complete -c chronicle-cli -n '__fish_seen_subcommand_from repair' -l wal -r -F -d 'Write-ahead log file'
+complete -c chronicle-cli -n '__fish_seen_subcommand_from repair' -l json -d 'Print the summary as JSON'
 
 for sub in replay verify snapshot checkpoint
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l wal -r -F -d 'Write-ahead log file'
@@ -431,6 +479,7 @@ complete -c chronicle-cli -n '__fish_seen_subcommand_from inspect' -F -d 'WAL or
 
 complete -c chronicle-cli -n '__fish_seen_subcommand_from bench' -l ops -r -d 'Number of generated commands to apply'
 complete -c chronicle-cli -n '__fish_seen_subcommand_from bench' -l json -d 'Print the summary as JSON'
+complete -c chronicle-cli -n '__fish_seen_subcommand_from bench' -l latency -d 'Measure per-operation latency percentiles'
 
 complete -c chronicle-cli -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish powershell pwsh' -d 'Target shell'
 "#;
@@ -454,7 +503,7 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         return
     }
 
-    $subcommands = @('replay', 'verify', 'snapshot', 'checkpoint', 'inspect', 'bench', 'completions')
+    $subcommands = @('replay', 'verify', 'repair', 'snapshot', 'checkpoint', 'inspect', 'bench', 'completions')
     $subcmd = $null
     for ($i = 1; $i -lt $tokens.Count; $i++) {
         if ($subcommands -contains $tokens[$i] -and $tokens[$i] -ne $wordToComplete) {
@@ -473,10 +522,11 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         switch ($subcmd) {
             'replay' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
             'verify' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
+            'repair' { @('--wal', '--json', '--seed', '--help', '-h') }
             'snapshot' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
             'checkpoint' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
             'inspect' { @('--json', '--seed', '--help', '-h') }
-            'bench' { @('--ops', '--json', '--seed', '--help', '-h') }
+            'bench' { @('--ops', '--json', '--latency', '--seed', '--help', '-h') }
             'completions' {
                 if ($wordToComplete -like '-*') {
                     @('--seed', '--help', '-h')
@@ -514,6 +564,43 @@ pub fn write_completions<W: Write>(shell: Shell, out: &mut W) -> io::Result<()> 
     out.flush()
 }
 
+fn repair_subcommand() -> Command {
+    Command::new("repair")
+        .about("Truncate any clean trailing torn crash bytes from a write-ahead log")
+        .arg(wal_arg())
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .action(clap::ArgAction::SetTrue)
+                .help("Print the summary as JSON"),
+        )
+}
+
+fn bench_subcommand() -> Command {
+    Command::new("bench")
+        .about("Run a seeded synthetic load against a fresh book")
+        .arg(
+            Arg::new("ops")
+                .long("ops")
+                .value_name("N")
+                .value_parser(clap::value_parser!(u64))
+                .default_value("100000")
+                .help("Number of generated commands to apply"),
+        )
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .action(clap::ArgAction::SetTrue)
+                .help("Print the summary as JSON"),
+        )
+        .arg(
+            Arg::new("latency")
+                .long("latency")
+                .action(clap::ArgAction::SetTrue)
+                .help("Measure per-operation latency percentiles (p50..p99.99)"),
+        )
+}
+
 /// Build the `clap` argument parser for `chronicle-cli`.
 ///
 /// Every subcommand accepts `--seed`, which honours the `SIM_SEED`
@@ -548,6 +635,7 @@ pub fn parser() -> Command {
                 .arg(snapshot_arg())
                 .args(config_args()),
         )
+        .subcommand(repair_subcommand())
         .subcommand(
             Command::new("snapshot")
                 .about("Write a snapshot from a write-ahead log and optional base snapshot")
@@ -579,26 +667,15 @@ pub fn parser() -> Command {
                         .long("json")
                         .action(clap::ArgAction::SetTrue)
                         .help("Print the summary as JSON"),
-                ),
-        )
-        .subcommand(
-            Command::new("bench")
-                .about("Run a seeded synthetic load against a fresh book")
-                .arg(
-                    Arg::new("ops")
-                        .long("ops")
-                        .value_name("N")
-                        .value_parser(clap::value_parser!(u64))
-                        .default_value("100000")
-                        .help("Number of generated commands to apply"),
                 )
                 .arg(
-                    Arg::new("json")
-                        .long("json")
+                    Arg::new("latency")
+                        .long("latency")
                         .action(clap::ArgAction::SetTrue)
-                        .help("Print the summary as JSON"),
+                        .help("Measure per-operation latency percentiles (p50..p99.99)"),
                 ),
         )
+        .subcommand(bench_subcommand())
         .subcommand(
             Command::new("completions")
                 .about("Write shell completion scripts to standard output")
@@ -1021,6 +1098,74 @@ pub fn verify(
     }
 }
 
+/// Truncate any clean trailing torn crash bytes from `wal_path` so subsequent appends succeed cleanly.
+///
+/// Leaves clean files unchanged and refuses to modify logs containing mid-log corruption or sequence gaps.
+///
+/// # Errors
+///
+/// Returns [`VerifyError::Usage`] if `wal_path` cannot be opened or truncated, and
+/// [`VerifyError::Corrupt`] if mid-log corruption or a sequence gap is detected.
+pub fn repair(wal_path: &Path) -> Result<RepairSummary, VerifyError> {
+    if !wal_path.exists() {
+        return Err(VerifyError::Usage(format!(
+            "cannot read log {}: no such file",
+            wal_path.display()
+        )));
+    }
+    match repair_wal(wal_path) {
+        Ok(report) => Ok(RepairSummary {
+            frames: report.frame_count,
+            last_seq: report.last_seq.unwrap_or(0),
+            valid_bytes: report.valid_bytes,
+            discarded_trailing_bytes: report.discarded_trailing_bytes,
+            repaired: report.discarded_trailing_bytes > 0,
+        }),
+        Err(WalError::Io { operation, source }) => {
+            Err(VerifyError::Usage(format!("cannot {operation}: {source}")))
+        }
+        Err(error) => Err(VerifyError::Corrupt {
+            snapshot_ok: None,
+            error,
+        }),
+    }
+}
+
+fn run_repair(sub: &ArgMatches) -> ExitCode {
+    let wal_path = sub
+        .get_one::<PathBuf>("wal")
+        .expect("the parser requires --wal");
+    let json = sub.get_flag("json");
+    match repair(wal_path) {
+        Ok(summary) => {
+            if json {
+                let value = serde_json::json!({
+                    "verdict": "ok",
+                    "repaired": summary.repaired,
+                    "frames": summary.frames,
+                    "last_seq": summary.last_seq,
+                    "valid_bytes": summary.valid_bytes,
+                    "discarded_trailing_bytes": summary.discarded_trailing_bytes,
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "wal: ok repaired={} frames={} discarded={} valid_bytes={} last_seq={}",
+                    summary.repaired,
+                    summary.frames,
+                    summary.discarded_trailing_bytes,
+                    summary.valid_bytes,
+                    summary.last_seq
+                );
+                println!("verdict: ok");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(VerifyError::Usage(message)) => fail(&message),
+        Err(VerifyError::Corrupt { error, .. }) => corrupt(&error),
+    }
+}
+
 fn run_verify(sub: &ArgMatches) -> ExitCode {
     let wal_path = sub
         .get_one::<PathBuf>("wal")
@@ -1212,20 +1357,32 @@ pub const fn bench_config() -> BookConfig {
     }
 }
 
-/// Execute `ops` deterministic synthetic commands seeded with `seed` against a
-/// fresh [`bench_config`] book.
-///
-/// Generates a reproducible mix of `Limit`, `Ioc`, `Fok`, and `PostOnly` adds,
-/// cancels, amends, participant mass cancels, and zero-quantity rejections
-/// over a 5,000-order ID space using [`SplitMix64`].
-///
-/// # Errors
-///
-/// Returns an error description only if constructing the benchmark book fails.
-pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
+const fn percentile_ns(sorted: &[u64], num: usize, den: usize) -> u64 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let idx = sorted.len().saturating_sub(1).saturating_mul(num) / den;
+    sorted[idx]
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "single workload loop with optional latency timing"
+)]
+fn run_bench_workload(
+    seed: u64,
+    ops: u64,
+    collect_latency: bool,
+) -> Result<(BenchSummary, Option<BenchLatencyStats>), String> {
     let mut book = Book::new(bench_config()).map_err(|e| e.to_string())?;
     let mut storage: Vec<ExecutionEvent> = Vec::with_capacity(32_768);
     let mut rng = SplitMix64::new(seed);
+    let mut samples: Vec<u64> = if collect_latency {
+        Vec::with_capacity(usize::try_from(ops).unwrap_or(0))
+    } else {
+        Vec::new()
+    };
+    let total_start = collect_latency.then(Instant::now);
     let mut summary = BenchSummary {
         applied: 0,
         rejected: 0,
@@ -1236,7 +1393,7 @@ pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
     };
     for _ in 0..ops {
         let r = rng.next_u64();
-        let slot = r % 100;
+        let slot = r % 1000;
         let participant = ParticipantId(u32::try_from((r >> 24) % 8).unwrap_or(0));
         let order_id = OrderId(1 + (r >> 32) % 5000);
         let side = if (r >> 8).is_multiple_of(2) {
@@ -1247,12 +1404,16 @@ pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
         let price = 250 + (r >> 9) % 100;
         let qty = 1 + (r >> 17) % 25;
         let mut events = EventBuffer::new(&mut storage);
-        let result = if slot < 70 {
-            let order_type = match slot {
-                0..=54 => OrderType::Limit,
-                55..=64 => OrderType::Ioc,
-                _ if (r >> 11).is_multiple_of(2) => OrderType::Fok,
-                _ => OrderType::PostOnly,
+        let op_start = collect_latency.then(Instant::now);
+        let result = if slot < 700 {
+            let order_type = if slot < 550 {
+                OrderType::Limit
+            } else if slot < 650 {
+                OrderType::Ioc
+            } else if (r >> 11).is_multiple_of(2) {
+                OrderType::Fok
+            } else {
+                OrderType::PostOnly
             };
             book.add_order(
                 order_id,
@@ -1264,11 +1425,11 @@ pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
                 None,
                 &mut events,
             )
-        } else if slot < 85 {
+        } else if slot < 860 {
             book.cancel_order(order_id, &mut events)
-        } else if slot < 90 {
+        } else if slot < 949 {
             book.amend_order(order_id, price, qty, &mut events)
-        } else if slot < 95 {
+        } else if slot == 949 {
             book.cancel_by_participant(participant, &mut events)
         } else {
             book.add_order(
@@ -1282,6 +1443,9 @@ pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
                 &mut events,
             )
         };
+        if let Some(t0) = op_start {
+            samples.push(u64::try_from(t0.elapsed().as_nanos()).unwrap_or(u64::MAX));
+        }
         match result {
             Ok(written) => {
                 summary.applied += 1;
@@ -1297,16 +1461,67 @@ pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
     summary.live_orders = book.live_order_count();
     summary.best_bid = book.best_bid().map(|(price, _)| price);
     summary.best_ask = book.best_ask().map(|(price, _)| price);
-    Ok(summary)
+    let latency = total_start.map(|t0| {
+        let total_ns = u64::try_from(t0.elapsed().as_nanos())
+            .unwrap_or(u64::MAX)
+            .max(1);
+        samples.sort_unstable();
+        BenchLatencyStats {
+            ops_per_sec: ops.saturating_mul(1_000_000_000) / total_ns,
+            p50_ns: percentile_ns(&samples, 1, 2),
+            p95_ns: percentile_ns(&samples, 95, 100),
+            p99_ns: percentile_ns(&samples, 99, 100),
+            p99_9_ns: percentile_ns(&samples, 999, 1000),
+            p99_99_ns: percentile_ns(&samples, 9999, 10000),
+        }
+    });
+    Ok((summary, latency))
+}
+
+/// Execute `ops` deterministic synthetic commands seeded with `seed` against a
+/// fresh [`bench_config`] book.
+///
+/// Generates a reproducible mix of `Limit`, `Ioc`, `Fok`, and `PostOnly` adds,
+/// cancels, amends, participant mass cancels (`0.1%`), and zero-quantity rejections
+/// over a 5,000-order ID space using [`SplitMix64`].
+///
+/// # Errors
+///
+/// Returns an error description only if constructing the benchmark book fails.
+pub fn bench(seed: u64, ops: u64) -> Result<BenchSummary, String> {
+    run_bench_workload(seed, ops, false).map(|(summary, _)| summary)
+}
+
+/// Execute [`bench`](fn@bench) while recording wall-clock per-operation latency
+/// percentiles (`p50`, `p95`, `p99`, `p99.9`, `p99.99`) and sustained throughput.
+///
+/// # Errors
+///
+/// Returns an error description only if constructing the benchmark book fails.
+pub fn bench_with_latency(
+    seed: u64,
+    ops: u64,
+) -> Result<(BenchSummary, BenchLatencyStats), String> {
+    let (summary, latency) = run_bench_workload(seed, ops, true)?;
+    Ok((
+        summary,
+        latency.ok_or_else(|| "missing latency breakdown".to_string())?,
+    ))
 }
 
 fn price_or_none(price: Option<u64>) -> String {
     price.map_or_else(|| "none".to_string(), |price| price.to_string())
 }
 
-fn print_bench(seed: u64, ops: u64, summary: &BenchSummary, json: bool) {
+fn print_bench(
+    seed: u64,
+    ops: u64,
+    summary: &BenchSummary,
+    latency: Option<BenchLatencyStats>,
+    json: bool,
+) {
     if json {
-        let value = serde_json::json!({
+        let mut obj = serde_json::json!({
             "seed": seed,
             "ops": ops,
             "applied": summary.applied,
@@ -1316,7 +1531,17 @@ fn print_bench(seed: u64, ops: u64, summary: &BenchSummary, json: bool) {
             "best_bid": summary.best_bid,
             "best_ask": summary.best_ask,
         });
-        println!("{value}");
+        if let Some(lat) = latency
+            && let Some(map) = obj.as_object_mut()
+        {
+            map.insert("ops_per_sec".into(), serde_json::json!(lat.ops_per_sec));
+            map.insert("p50_ns".into(), serde_json::json!(lat.p50_ns));
+            map.insert("p95_ns".into(), serde_json::json!(lat.p95_ns));
+            map.insert("p99_ns".into(), serde_json::json!(lat.p99_ns));
+            map.insert("p99_9_ns".into(), serde_json::json!(lat.p99_9_ns));
+            map.insert("p99_99_ns".into(), serde_json::json!(lat.p99_99_ns));
+        }
+        println!("{obj}");
     } else {
         println!("seed={seed}");
         println!("ops={ops}");
@@ -1326,6 +1551,14 @@ fn print_bench(seed: u64, ops: u64, summary: &BenchSummary, json: bool) {
         println!("live_orders={}", summary.live_orders);
         println!("best_bid={}", price_or_none(summary.best_bid));
         println!("best_ask={}", price_or_none(summary.best_ask));
+        if let Some(lat) = latency {
+            println!("ops_per_sec={}", lat.ops_per_sec);
+            println!("p50_ns={}", lat.p50_ns);
+            println!("p95_ns={}", lat.p95_ns);
+            println!("p99_ns={}", lat.p99_ns);
+            println!("p99_9_ns={}", lat.p99_9_ns);
+            println!("p99_99_ns={}", lat.p99_99_ns);
+        }
     }
 }
 
@@ -1521,12 +1754,24 @@ fn run_inspect(sub: &ArgMatches) -> ExitCode {
 fn run_bench(sub: &ArgMatches) -> ExitCode {
     let seed = *sub.get_one::<u64>("seed").expect("seed has a default");
     let ops = *sub.get_one::<u64>("ops").expect("ops has a default");
-    match bench(seed, ops) {
-        Ok(summary) => {
-            print_bench(seed, ops, &summary, sub.get_flag("json"));
-            ExitCode::SUCCESS
+    let json = sub.get_flag("json");
+    let collect_latency = sub.get_flag("latency");
+    if collect_latency {
+        match bench_with_latency(seed, ops) {
+            Ok((summary, lat)) => {
+                print_bench(seed, ops, &summary, Some(lat), json);
+                ExitCode::SUCCESS
+            }
+            Err(message) => fail(&message),
         }
-        Err(message) => fail(&message),
+    } else {
+        match bench(seed, ops) {
+            Ok(summary) => {
+                print_bench(seed, ops, &summary, None, json);
+                ExitCode::SUCCESS
+            }
+            Err(message) => fail(&message),
+        }
     }
 }
 
@@ -1567,6 +1812,7 @@ where
     match matches.subcommand() {
         Some(("replay", sub)) => run_replay(sub),
         Some(("verify", sub)) => run_verify(sub),
+        Some(("repair", sub)) => run_repair(sub),
         Some(("snapshot", sub)) => run_snapshot(sub),
         Some(("checkpoint", sub)) => run_checkpoint(sub),
         Some(("inspect", sub)) => run_inspect(sub),

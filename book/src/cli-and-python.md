@@ -12,11 +12,12 @@ Every subcommand accepts `--seed <U64>` (default `0`) and honours the `SIM_SEED`
 | Subcommand | Purpose | Required flags |
 | --- | --- | --- |
 | `verify` | Stream-scan a WAL (and optional base snapshot) to validate magic, header invariants, sequence continuity, and Castagnoli CRC32C checksums. | `--wal <PATH>` plus either `--snapshot <PATH>` or grid flags |
+| `repair` | Stream-scan a WAL and truncate any clean trailing torn crash bytes past `valid_bytes` so subsequent appends succeed cleanly (exits `1` without touching corrupt logs). | `--wal <PATH>` (optional `--json`) |
 | `replay` | Stream a WAL onto a fresh or snapshot-backed `Book` and write `seed=<N>` followed by formatted `ExecutionEvent` lines to `stdout` (exits `0` cleanly on `BrokenPipe`). | `--wal <PATH>` plus either `--snapshot <PATH>` or grid flags |
 | `snapshot` | Stream-recover a `Book` from a WAL (and optional base snapshot) and write an atomic `CSNP` v1 snapshot via `.tmp` write, `fsync`, and `rename`. | `--wal <PATH>`, `--out <PATH>`, plus either `--snapshot <PATH>` or grid flags |
 | `checkpoint` | Write a new snapshot, verify it by reloading and checking `next_seq` from disk, and only then rename `<wal>` to `<wal>.archive-<last_included_seq>`. | `--wal <PATH>`, `--out <PATH>`, plus either `--snapshot <PATH>` or grid flags |
 | `inspect` | Inspect a single `CWAL` v1 WAL or `CSNP` v1 snapshot (header config, sequence bounds, torn crash-tail bytes, and command counts). | `<PATH>` (optional `--json`) |
-| `bench` | Run `N` deterministic `SplitMix64`-generated commands (`Limit`, `Ioc`, `Fok`, `PostOnly`, amends, cancels, mass cancels) against a `65,536`-slot book. | Optional `--ops <N>`, `--seed <U64>`, `--json` |
+| `bench` | Run `N` deterministic `SplitMix64`-generated commands (`Limit`, `Ioc`, `Fok`, `PostOnly`, amends, cancels, `0.1%` participant mass cancels) against a `65,536`-slot book. | Optional `--ops <N>`, `--seed <U64>`, `--latency` (`p50..p99.99`, `ops_per_sec`), `--json` |
 | `completions` | Emit deterministic shell completion script to `stdout`. | `<bash\|zsh\|fish\|powershell\|pwsh>` |
 
 ### Grid flags vs `--snapshot`
@@ -135,6 +136,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     ver = chronicle_lob.verify(wal_path, config=spec)
     assert ver.ok and ver.frames == 2
+
+    # repair removes trailing torn bytes on disk cleanly (no-op when already clean)
+    rep_wal = chronicle_lob.repair(wal_path)
+    assert not rep_wal.repaired and rep_wal.valid_bytes == wal_path.stat().st_size
 
     snap = chronicle_lob.snapshot(wal_path, snap_path, config=spec)
     assert snap.last_included_seq == 2 and snap.live_orders == 1
