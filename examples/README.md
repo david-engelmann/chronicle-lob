@@ -13,12 +13,14 @@ cargo build --locked -p chronicle-lob-cli --bin chronicle-cli
 | Script | Surface | What it demonstrates |
 | --- | --- | --- |
 | [`market_session_and_replay.py`](market_session_and_replay.py) | Python SDK (`chronicle_lob`) + `chronicle-cli` | Encodes a multi-participant session (`Limit`, `PostOnly`, `Ioc`, `Amend`, `Cancel`, and `CancelByParticipant`) with `WalBuilder`, verifies `CWAL` v1 frames via `read_wal_frames`, writes an atomic `CSNP` v1 snapshot, validates `read_snapshot_header`, replays deterministic execution events across a snapshot seam, and asserts exact book invariants. |
+| [`l3_market_replay.py`](l3_market_replay.py) | Python SDK (`chronicle_lob`) + `chronicle-cli inspect` | Inspects a `CWAL` v1 log and `CSNP` v1 snapshot via `chronicle_lob.inspect`, replays an L3 FIFO session across priority-resetting amends, and asserts exact trade fills. |
 | [`crash_recovery_drill.sh`](crash_recovery_drill.sh) | `chronicle-cli` (`sh` + `mktemp -d`) | Simulates an interrupted `CWAL` v1 trailing frame write, verifies clean crash-boundary truncation (`discarded=19`, exit `0`) versus mid-log corruption detection (exit `1`), executes an atomic `checkpoint` with log archiving, replays continuation frames across the checkpoint seam, and runs `bench --json`. |
 
-Run both top-level drills directly:
+Run the top-level drills directly:
 
 ```sh
 python3 examples/market_session_and_replay.py
+python3 examples/l3_market_replay.py
 sh examples/crash_recovery_drill.sh
 ```
 
@@ -41,6 +43,10 @@ cargo run --locked -p chronicle-core --example book_session
 # Live book + WAL append, mid-session snapshot, streaming recovery,
 # verified checkpoint archive, and recovery across the checkpoint seam:
 cargo run --locked -p chronicle-wal --example wal_recovery
+
+# L3 FIFO queue inspection (Book::orders_at), priority-resetting amend,
+# mid-session snapshot, and recovery equivalence:
+cargo run --locked -p chronicle-wal --example l3_market_replay
 ```
 
 The standard output of `book_session`, captured from a clean clone and identical to [`book_session.expected.txt`](../crates/chronicle-core/examples/book_session.expected.txt).

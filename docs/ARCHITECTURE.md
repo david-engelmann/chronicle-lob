@@ -82,7 +82,7 @@ this from `cargo metadata` in the zero-dep-core job.
 
 ### 2.3 chronicle-cli
 
-One binary (`chronicle-cli`, package `chronicle-lob-cli`), five subcommands:
+One binary (`chronicle-cli`, package `chronicle-lob-cli`), seven subcommands:
 replay (stream a WAL through `scan_reader_with` onto a fresh or snapshot-based
 book and write buffered event lines to stdout, exiting 0 cleanly on
 `BrokenPipe`), verify (stream a WAL and optional snapshot in `O(1)` ~8 KiB
@@ -90,7 +90,9 @@ memory and report sequence and CRC health), snapshot (write an atomic
 snapshot from a WAL and optional `--snapshot` base), checkpoint (write a
 verified atomic snapshot from a WAL and optional `--snapshot` base and
 archive the covered log, supporting multi-cycle `--snapshot foo.snap --out
-foo.snap` in-place updates), and bench (seeded synthetic load, plain text
+foo.snap` in-place updates), inspect (inspect a single `CWAL` v1 log or
+`CSNP` v1 snapshot, reporting header metadata, sequence bounds, torn crash-tail
+bytes, and command counts in text or JSON via `--json`), and bench (seeded synthetic load, plain text
 or JSON with `--json`). All subcommands accept `--seed <u64>` and honour
 `SIM_SEED`. Output ordering is fully determined by the input files and the
 seed.

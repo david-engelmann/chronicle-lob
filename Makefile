@@ -33,8 +33,11 @@ examples:
 	diff -u crates/chronicle-core/examples/book_session.expected.txt /tmp/book_session.out
 	cargo run --locked -p chronicle-wal --example wal_recovery > /tmp/wal_recovery.out
 	diff -u crates/chronicle-wal/examples/wal_recovery.expected.txt /tmp/wal_recovery.out
+	cargo run --locked -p chronicle-wal --example l3_market_replay > /tmp/l3_market_replay.out
+	diff -u crates/chronicle-wal/examples/l3_market_replay.expected.txt /tmp/l3_market_replay.out
 	cargo build --locked -p chronicle-lob-cli --bin chronicle-cli
 	python3 examples/market_session_and_replay.py
+	python3 examples/l3_market_replay.py
 	sh examples/crash_recovery_drill.sh
 
 book:

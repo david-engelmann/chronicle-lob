@@ -13,3 +13,6 @@ __pycache__/
 *.tmp
 !fuzz/seeds/**
 proptest-regressions/
+/playground/pkg/
+/playground/target/
+/book/src/playground/pkg/

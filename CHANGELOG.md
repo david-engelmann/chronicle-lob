@@ -5,6 +5,15 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### Added
+
+- Interactive WebAssembly Order Book and `CWAL` v1 tamper playground (`playground/`) hosted in the documentation book, featuring a live `chronicle-core::Book`, pure-Rust L2 + 64-ary hierarchical bitmap SVG visualizer, and interactive `CWAL` v1 byte-flip and torn-tail CRC32C decoder.
+- `chronicle-cli inspect <PATH> [--json]` subcommand (plus shell completions and `chronicle_lob.inspect()` in Python) for inspecting single `CWAL` v1 write-ahead logs (sequence bounds, command counts, discarded crash-tail bytes) or `CSNP` v1 snapshot headers and embedded `BookConfig`.
+- L3 market replay examples (`crates/chronicle-wal/examples/l3_market_replay.rs` and `examples/l3_market_replay.py`) demonstrating FIFO queue inspection via `Book::orders_at`, priority-resetting amends, and snapshot + WAL recovery equivalence.
+- GitHub Linguist `.gitattributes` classifications keeping Rust as primary language and monthly grouped `github-actions` Dependabot updates.
+
 ## [0.3.6] - 2026-12-08
 
 ### Added

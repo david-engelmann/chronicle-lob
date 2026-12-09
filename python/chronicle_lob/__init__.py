@@ -19,6 +19,7 @@ __all__ = [
     "BookSpec",
     "CheckpointReport",
     "ChronicleError",
+    "InspectReport",
     "ReplayEvent",
     "ReplayReport",
     "SnapshotHeader",
@@ -31,6 +32,7 @@ __all__ = [
     "completions",
     "crc32c",
     "find_binary",
+    "inspect",
     "iter_wal_frames",
     "read_snapshot_header",
     "read_wal_frames",
@@ -40,7 +42,7 @@ __all__ = [
     "version",
 ]
 
-__version__ = "0.3.6"
+__version__ = "0.4.0"
 
 PathInput = str | os.PathLike[str]
 
@@ -258,6 +260,29 @@ class CheckpointReport:
     live_orders: int
     out_path: Path
     archived_log: Path
+
+
+@dataclass(frozen=True, slots=True)
+class InspectReport:
+    """Inspection summary returned by ``chronicle-cli inspect --json``."""
+
+    kind: str
+    path: Path
+    bytes: int
+    verdict: str
+    frames: int | None = None
+    first_seq: int | None = None
+    last_seq: int | None = None
+    discarded_trailing_bytes: int | None = None
+    add_count: int | None = None
+    cancel_count: int | None = None
+    cancel_by_participant_count: int | None = None
+    amend_count: int | None = None
+    version: int | None = None
+    last_included_seq: int | None = None
+    next_seq: int | None = None
+    live_orders: int | None = None
+    config: BookSpec | None = None
 
 
 class WalBuilder:
@@ -1025,4 +1050,64 @@ def checkpoint(
         live_orders=int(kv["live_orders"]),
         out_path=Path(out_path),
         archived_log=Path(str(kv["archived_log"])),
+    )
+
+
+def inspect(
+    path: PathInput,
+    *,
+    binary: PathInput | None = None,
+) -> InspectReport:
+    """Inspect a ``CWAL`` v1 log or ``CSNP`` v1 snapshot via ``chronicle-cli inspect --json``."""
+    proc = _run_cli(["inspect", os.fspath(path), "--json"], binary=binary)
+    if proc.returncode != 0:
+        raise ChronicleError(
+            proc.stderr.strip() or proc.stdout.strip() or "chronicle-cli inspect failed",
+            exit_code=proc.returncode,
+        )
+    data = json.loads(proc.stdout)
+    raw_cfg = data.get("config")
+    cfg = (
+        BookSpec(
+            max_orders=int(raw_cfg["max_orders"]),
+            grid_len=int(raw_cfg["grid_len"]),
+            tick_size=int(raw_cfg["tick_size"]),
+            grid_start_tick=int(raw_cfg["grid_start_tick"]),
+            default_stp=str(raw_cfg["default_stp"]),
+        )
+        if isinstance(raw_cfg, dict)
+        else None
+    )
+    return InspectReport(
+        kind=str(data["kind"]),
+        path=Path(str(data["path"])),
+        bytes=int(data["bytes"]),
+        verdict=str(data["verdict"]),
+        frames=int(data["frames"]) if data.get("frames") is not None else None,
+        first_seq=int(data["first_seq"]) if data.get("first_seq") is not None else None,
+        last_seq=int(data["last_seq"]) if data.get("last_seq") is not None else None,
+        discarded_trailing_bytes=(
+            int(data["discarded_trailing_bytes"])
+            if data.get("discarded_trailing_bytes") is not None
+            else None
+        ),
+        add_count=int(data["add_count"]) if data.get("add_count") is not None else None,
+        cancel_count=(
+            int(data["cancel_count"]) if data.get("cancel_count") is not None else None
+        ),
+        cancel_by_participant_count=(
+            int(data["cancel_by_participant_count"])
+            if data.get("cancel_by_participant_count") is not None
+            else None
+        ),
+        amend_count=int(data["amend_count"]) if data.get("amend_count") is not None else None,
+        version=int(data["version"]) if data.get("version") is not None else None,
+        last_included_seq=(
+            int(data["last_included_seq"])
+            if data.get("last_included_seq") is not None
+            else None
+        ),
+        next_seq=int(data["next_seq"]) if data.get("next_seq") is not None else None,
+        live_orders=int(data["live_orders"]) if data.get("live_orders") is not None else None,
+        config=cfg,
     )

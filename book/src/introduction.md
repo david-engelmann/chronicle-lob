@@ -35,6 +35,7 @@
 ## Chapters in This Book
 
 - **[Quickstart](./quickstart.md):** Install `chronicle-cli` or `chronicle-lob`, embed `Book` in Rust, and run end-to-end session persistence.
+- **[Interactive WASM Playground](./playground.md):** Drive a real Rust-WASM `chronicle-core::Book`, view live 64-ary bitmap grids, and tamper `CWAL` v1 bytes in the browser.
 - **[CLI and Python SDK](./cli-and-python.md):** Subcommands, exit-code contracts, multi-cycle `checkpoint`, and pure-Python `CWAL` / `CSNP` codecs.
 - **[Architecture](docs/ARCHITECTURE.md):** Normative specification of every arena column, bitmap rule, wire byte offset, and restore check.
 - **[Invariants and Traceability](docs/INVARIANTS.md):** Formal `INV-*` catalog mapped 1-to-1 to property sweeps, fault matrices, and allocator proofs.

@@ -1,0 +1,7 @@
+* text=auto eol=lf
+book/mermaid.min.js linguist-vendored
+book/mermaid-init.js linguist-vendored
+book/theme/** linguist-vendored
+book/src/playground/** linguist-documentation
+docs/media/** linguist-documentation
+playground/pkg/** linguist-generated

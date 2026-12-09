@@ -23,14 +23,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned toolchain
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
+        with:
+          target: wasm32-unknown-unknown
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/bin/mdbook-linkcheck
             ~/.cargo/bin/mdbook-mermaid
+            ~/.cargo/bin/wasm-pack
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
-          key: ${{ runner.os }}-mdbook-tools-0.7.7-0.14.1-${{ hashFiles('rust-toolchain.toml') }}
+          key: ${{ runner.os }}-mdbook-tools-0.7.7-0.14.1-wp-${{ hashFiles('rust-toolchain.toml') }}
       - uses: peaceiris/actions-mdbook@ee69d230fe19748b7abf22df32acaa93833fad08 # v2.0.0
         with:
           mdbook-version: "0.4.40"
@@ -38,6 +41,9 @@ jobs:
         run: |
           which mdbook-linkcheck || cargo install mdbook-linkcheck --locked --version 0.7.7
           which mdbook-mermaid || cargo install mdbook-mermaid --locked --version 0.14.1
+          command -v wasm-pack >/dev/null || cargo install wasm-pack --locked
+      - name: Build WASM playground
+        run: wasm-pack build playground --target web --out-dir pkg --no-opt
       - name: Stage docs into book/src/docs
         run: bash book/sync-docs.sh
       - name: Build site and run dead-link check

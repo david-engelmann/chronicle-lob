@@ -6,6 +6,7 @@
 # Getting Started
 
 - [Quickstart](./quickstart.md)
+- [Interactive WASM Playground](./playground.md)
 - [CLI and Python SDK](./cli-and-python.md)
 
 # Design and Verification

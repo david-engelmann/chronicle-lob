@@ -1,6 +1,6 @@
 # chronicle-lob-cli
 
-The command line tool for chronicle order books. It installs one binary, `chronicle-cli`, with six subcommands for working with write-ahead logs, snapshots, and shell completions.
+The command line tool for chronicle order books. It installs one binary, `chronicle-cli`, with seven subcommands for working with write-ahead logs, snapshots, and shell completions.
 
 The package is named chronicle-lob-cli because chronicle-cli was already taken on crates.io. The installed binary keeps the name `chronicle-cli`, so usage does not change.
 
@@ -10,6 +10,7 @@ The package is named chronicle-lob-cli because chronicle-cli was already taken o
 - `verify` reports the sequence and checksum health of a log and optional base snapshot in bounded memory.
 - `snapshot` writes an atomic snapshot from a write-ahead log and optional base snapshot.
 - `checkpoint` writes an atomic snapshot from a log and optional base snapshot, verifies it by loading it back, and only then archives the log the snapshot covers.
+- `inspect` inspects a single `CWAL` v1 log or `CSNP` v1 snapshot, reporting header metadata, sequence bounds, torn crash-tail bytes, and command counts (`--json`).
 - `bench` runs a seeded synthetic load against a book.
 - `completions` writes deterministic shell completion scripts for `bash`, `zsh`, `fish`, and `powershell` to standard output.
 
@@ -28,6 +29,7 @@ chronicle-cli snapshot --wal session.wal --out session.snap \
 chronicle-cli verify --wal session.wal --snapshot session.snap
 chronicle-cli replay --wal session.wal --snapshot session.snap
 chronicle-cli checkpoint --wal session.wal --snapshot session.snap --out session.snap
+chronicle-cli inspect session.wal --json
 chronicle-cli bench --ops 100000 --seed 42 --json
 chronicle-cli completions <bash|zsh|fish|powershell>
 ```

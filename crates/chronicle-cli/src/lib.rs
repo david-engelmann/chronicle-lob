@@ -3,7 +3,7 @@
 //!
 //! This crate powers the `chronicle-cli` executable and exposes its
 //! deterministic argument parser, subcommand routines ([`replay`],
-//! [`verify`], [`snapshot`], [`checkpoint`], [`bench`](fn@bench), and
+//! [`verify`], [`snapshot`], [`checkpoint`], [`inspect`], [`bench`](fn@bench), and
 //! [`write_completions`]), summary structures, [`SplitMix64`] workload
 //! generator, and [`run_cli`] entry point so embedded callers, tests, and
 //! `docs.rs` builds share one verified implementation.
@@ -29,7 +29,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
@@ -39,8 +39,8 @@ use chronicle_core::{
     Side, SnapshotState, StpPolicy,
 };
 use chronicle_wal::{
-    ScannedFrame, WalError, decode_snapshot, load_snapshot, recover_from_reader, save_snapshot,
-    scan_reader_with, snapshot_config,
+    ScannedFrame, WalCommand, WalError, decode_snapshot, load_snapshot, recover_from_reader,
+    save_snapshot, scan_reader_with, snapshot_config,
 };
 use clap::{Arg, ArgMatches, Command};
 
@@ -144,7 +144,55 @@ pub struct SnapshotSummary {
     pub live_orders: usize,
 }
 
-/// Summary returned by [`checkpoint`] after verifying the new snapshot and archiving the log.
+/// Kind-specific metadata reported by [`inspect`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InspectKind {
+    /// Decoded metadata for a `CWAL` v1 write-ahead log.
+    Wal {
+        /// Complete valid frames scanned in the log.
+        frames: u64,
+        /// Sequence number of the first valid frame, or `None` for an empty log.
+        first_seq: Option<u64>,
+        /// Sequence number of the last complete frame, or `None` for an empty log.
+        last_seq: Option<u64>,
+        /// Trailing torn bytes discarded at a clean crash boundary.
+        discarded_trailing_bytes: usize,
+        /// Count of `Add` command frames.
+        add_count: u64,
+        /// Count of `Cancel` command frames.
+        cancel_count: u64,
+        /// Count of `CancelByParticipant` command frames.
+        cancel_by_participant_count: u64,
+        /// Count of `Amend` command frames.
+        amend_count: u64,
+    },
+    /// Decoded metadata for a `CSNP` v1 snapshot.
+    Snapshot {
+        /// Format version (`1`).
+        version: u16,
+        /// Highest sequence covered by the snapshot.
+        last_included_seq: u64,
+        /// Sequence number the next accepted command will take.
+        next_seq: u64,
+        /// Resting live order count in the snapshot.
+        live_orders: usize,
+        /// Embedded [`BookConfig`] validated from the snapshot header.
+        config: BookConfig,
+    },
+}
+
+/// Summary returned by [`inspect`] for a `CWAL` v1 log or `CSNP` v1 snapshot.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InspectSummary {
+    /// Inspected file path.
+    pub path: PathBuf,
+    /// Total file size in bytes on disk.
+    pub file_bytes: u64,
+    /// Kind-specific decoded fields.
+    pub kind: InspectKind,
+}
+
+/// Checkpoint summary returned by [`checkpoint`] after verifying the new snapshot and archiving the log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckpointSummary {
     /// Highest command sequence covered by the checkpoint snapshot.
@@ -233,7 +281,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
     local i=1
     while [[ ${i} -lt ${COMP_CWORD} ]]; do
         case "${COMP_WORDS[i]}" in
-            replay|verify|snapshot|checkpoint|bench|completions)
+            replay|verify|snapshot|checkpoint|inspect|bench|completions)
                 subcmd="${COMP_WORDS[i]}"
                 break
                 ;;
@@ -249,7 +297,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
         if [[ "${cur}" == -* ]]; then
             COMPREPLY=( $(compgen -W "--seed --help -h --version -V" -- "${cur}") )
         else
-            COMPREPLY=( $(compgen -W "replay verify snapshot checkpoint bench completions" -- "${cur}") )
+            COMPREPLY=( $(compgen -W "replay verify snapshot checkpoint inspect bench completions" -- "${cur}") )
         fi
         return 0
     fi
@@ -260,6 +308,9 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
             ;;
         snapshot|checkpoint)
             COMPREPLY=( $(compgen -W "--wal --snapshot --out --max-orders --grid-len --tick-size --grid-start-tick --default-stp --seed --help -h" -- "${cur}") )
+            ;;
+        inspect)
+            COMPREPLY=( $(compgen -f -W "--json --seed --help -h" -- "${cur}") )
             ;;
         bench)
             COMPREPLY=( $(compgen -W "--ops --json --seed --help -h" -- "${cur}") )
@@ -287,7 +338,7 @@ _chronicle_cli() {
         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
         '(-h --help)'{-h,--help}'[Print help]' \
         '(-V --version)'{-V,--version}'[Print version]' \
-        '1:subcommand:((replay\:"Apply a write-ahead log and print the event stream" verify\:"Report the sequence and checksum health of a log and snapshot pair" snapshot\:"Write a snapshot from a write-ahead log and optional base snapshot" checkpoint\:"Write a verified snapshot and archive the log it covers" bench\:"Run a seeded synthetic load against a fresh book" completions\:"Write shell completion scripts to standard output"))' \
+        '1:subcommand:((replay\:"Apply a write-ahead log and print the event stream" verify\:"Report the sequence and checksum health of a log and snapshot pair" snapshot\:"Write a snapshot from a write-ahead log and optional base snapshot" checkpoint\:"Write a verified snapshot and archive the log it covers" inspect\:"Inspect headers, sequence bounds, and command counts for a WAL or snapshot" bench\:"Run a seeded synthetic load against a fresh book" completions\:"Write shell completion scripts to standard output"))' \
         '*::arg:->args'
 
     case "$state" in
@@ -318,6 +369,13 @@ _chronicle_cli() {
                         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
                         '(-h --help)'{-h,--help}'[Print help]'
                     ;;
+                inspect)
+                    _arguments \
+                        '--json[Print the summary as JSON]' \
+                        '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
+                        '(-h --help)'{-h,--help}'[Print help]' \
+                        '1:path:_files'
+                    ;;
                 bench)
                     _arguments \
                         '--ops[Number of generated commands to apply]:ops:' \
@@ -339,7 +397,7 @@ _chronicle_cli() {
 _chronicle_cli "$@"
 "#;
 
-const FISH_COMPLETIONS: &str = r#"set -l __chronicle_subcommands replay verify snapshot checkpoint bench completions
+const FISH_COMPLETIONS: &str = r#"set -l __chronicle_subcommands replay verify snapshot checkpoint inspect bench completions
 
 complete -c chronicle-cli -f
 complete -c chronicle-cli -l seed -r -d 'Seed for seeded work; honours SIM_SEED'
@@ -350,6 +408,7 @@ complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subco
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a verify -d 'Report the sequence and checksum health of a log and snapshot pair'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a snapshot -d 'Write a snapshot from a write-ahead log and optional base snapshot'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a checkpoint -d 'Write a verified snapshot and archive the log it covers'
+complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a inspect -d 'Inspect headers, sequence bounds, and command counts for a WAL or snapshot'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a bench -d 'Run a seeded synthetic load against a fresh book'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a completions -d 'Write shell completion scripts to standard output'
 
@@ -366,6 +425,9 @@ end
 for sub in snapshot checkpoint
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l out -r -F -d 'Snapshot file to write'
 end
+
+complete -c chronicle-cli -n '__fish_seen_subcommand_from inspect' -l json -d 'Print the summary as JSON'
+complete -c chronicle-cli -n '__fish_seen_subcommand_from inspect' -F -d 'WAL or snapshot file'
 
 complete -c chronicle-cli -n '__fish_seen_subcommand_from bench' -l ops -r -d 'Number of generated commands to apply'
 complete -c chronicle-cli -n '__fish_seen_subcommand_from bench' -l json -d 'Print the summary as JSON'
@@ -392,7 +454,7 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         return
     }
 
-    $subcommands = @('replay', 'verify', 'snapshot', 'checkpoint', 'bench', 'completions')
+    $subcommands = @('replay', 'verify', 'snapshot', 'checkpoint', 'inspect', 'bench', 'completions')
     $subcmd = $null
     for ($i = 1; $i -lt $tokens.Count; $i++) {
         if ($subcommands -contains $tokens[$i] -and $tokens[$i] -ne $wordToComplete) {
@@ -413,6 +475,7 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
             'verify' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
             'snapshot' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
             'checkpoint' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
+            'inspect' { @('--json', '--seed', '--help', '-h') }
             'bench' { @('--ops', '--json', '--seed', '--help', '-h') }
             'completions' {
                 if ($wordToComplete -like '-*') {
@@ -500,6 +563,23 @@ pub fn parser() -> Command {
                 .arg(snapshot_arg())
                 .arg(out_arg())
                 .args(config_args()),
+        )
+        .subcommand(
+            Command::new("inspect")
+                .about("Inspect headers, sequence bounds, and command counts for a WAL or snapshot")
+                .arg(
+                    Arg::new("path")
+                        .value_name("PATH")
+                        .value_parser(clap::value_parser!(PathBuf))
+                        .required(true)
+                        .help("Write-ahead log (CWAL) or snapshot (CSNP) file"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Print the summary as JSON"),
+                ),
         )
         .subcommand(
             Command::new("bench")
@@ -1249,6 +1329,195 @@ fn print_bench(seed: u64, ops: u64, summary: &BenchSummary, json: bool) {
     }
 }
 
+const fn stp_token(stp: StpPolicy) -> &'static str {
+    match stp {
+        StpPolicy::CancelIncoming => "cancel-incoming",
+        StpPolicy::CancelResting => "cancel-resting",
+        StpPolicy::CancelBoth => "cancel-both",
+    }
+}
+
+/// Inspect a single `CWAL` v1 write-ahead log or `CSNP` v1 snapshot file.
+///
+/// WAL files are scanned in ~8 KiB of streaming buffer space without knowing
+/// book configuration upfront. Snapshot files validate header bounds and
+/// trailing Castagnoli CRC32C against the embedded [`BookConfig`].
+///
+/// # Errors
+///
+/// Returns [`VerifyError::Usage`] when `path` cannot be opened or stat'd,
+/// and [`VerifyError::Corrupt`] when headers, CRC32C checksums, sequences,
+/// or snapshot state fail validation.
+pub fn inspect(path: &Path) -> Result<InspectSummary, VerifyError> {
+    let mut header_probe = [0u8; 4];
+    let mut file = fs::File::open(path)
+        .map_err(|e| VerifyError::Usage(format!("cannot read {}: {e}", path.display())))?;
+    let file_bytes = file
+        .metadata()
+        .map_err(|e| VerifyError::Usage(format!("cannot stat {}: {e}", path.display())))?
+        .len();
+    let probe_len = file
+        .read(&mut header_probe)
+        .map_err(|e| VerifyError::Usage(format!("cannot read {}: {e}", path.display())))?;
+    if probe_len == 4 && header_probe == *b"CSNP" {
+        let bytes = fs::read(path)
+            .map_err(|e| VerifyError::Usage(format!("cannot read {}: {e}", path.display())))?;
+        let config = snapshot_config(&bytes).map_err(|error| VerifyError::Corrupt {
+            snapshot_ok: None,
+            error,
+        })?;
+        let state = decode_snapshot(&bytes, &config).map_err(|error| VerifyError::Corrupt {
+            snapshot_ok: None,
+            error,
+        })?;
+        return Ok(InspectSummary {
+            path: path.to_path_buf(),
+            file_bytes,
+            kind: InspectKind::Snapshot {
+                version: 1,
+                last_included_seq: state.next_seq.saturating_sub(1),
+                next_seq: state.next_seq,
+                live_orders: state.live_orders.len(),
+                config,
+            },
+        });
+    }
+    drop(file);
+    let stream = fs::File::open(path)
+        .map_err(|e| VerifyError::Usage(format!("cannot read {}: {e}", path.display())))?;
+    let mut first_seq: Option<u64> = None;
+    let mut add_count = 0u64;
+    let mut cancel_count = 0u64;
+    let mut cancel_by_participant_count = 0u64;
+    let mut amend_count = 0u64;
+    match scan_reader_with(stream, |frame| {
+        if first_seq.is_none() {
+            first_seq = Some(frame.seq);
+        }
+        match frame.command {
+            WalCommand::Add { .. } => add_count += 1,
+            WalCommand::Cancel { .. } => cancel_count += 1,
+            WalCommand::CancelByParticipant { .. } => cancel_by_participant_count += 1,
+            WalCommand::Amend { .. } => amend_count += 1,
+        }
+        Ok(())
+    }) {
+        Ok(report) => Ok(InspectSummary {
+            path: path.to_path_buf(),
+            file_bytes,
+            kind: InspectKind::Wal {
+                frames: report.frame_count,
+                first_seq,
+                last_seq: report.last_seq,
+                discarded_trailing_bytes: report.discarded_trailing_bytes,
+                add_count,
+                cancel_count,
+                cancel_by_participant_count,
+                amend_count,
+            },
+        }),
+        Err(error) => Err(VerifyError::Corrupt {
+            snapshot_ok: None,
+            error,
+        }),
+    }
+}
+
+fn print_inspect(summary: &InspectSummary, json: bool) {
+    match &summary.kind {
+        InspectKind::Wal {
+            frames,
+            first_seq,
+            last_seq,
+            discarded_trailing_bytes,
+            add_count,
+            cancel_count,
+            cancel_by_participant_count,
+            amend_count,
+        } => {
+            if json {
+                let value = serde_json::json!({
+                    "kind": "wal",
+                    "verdict": "ok",
+                    "path": summary.path.display().to_string(),
+                    "bytes": summary.file_bytes,
+                    "frames": frames,
+                    "first_seq": first_seq,
+                    "last_seq": last_seq,
+                    "discarded_trailing_bytes": discarded_trailing_bytes,
+                    "add_count": add_count,
+                    "cancel_count": cancel_count,
+                    "cancel_by_participant_count": cancel_by_participant_count,
+                    "amend_count": amend_count,
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "kind: wal bytes={} frames={frames} first_seq={} last_seq={} discarded={discarded_trailing_bytes} add={add_count} cancel={cancel_count} cancel_by_participant={cancel_by_participant_count} amend={amend_count}",
+                    summary.file_bytes,
+                    price_or_none(*first_seq),
+                    price_or_none(*last_seq),
+                );
+                println!("verdict: ok");
+            }
+        }
+        InspectKind::Snapshot {
+            version,
+            last_included_seq,
+            next_seq,
+            live_orders,
+            config,
+        } => {
+            if json {
+                let value = serde_json::json!({
+                    "kind": "snapshot",
+                    "verdict": "ok",
+                    "path": summary.path.display().to_string(),
+                    "bytes": summary.file_bytes,
+                    "version": version,
+                    "last_included_seq": last_included_seq,
+                    "next_seq": next_seq,
+                    "live_orders": live_orders,
+                    "config": {
+                        "max_orders": config.max_orders,
+                        "grid_len": config.grid_len,
+                        "tick_size": config.tick_size,
+                        "grid_start_tick": config.grid_start_tick,
+                        "default_stp": stp_token(config.default_stp),
+                    },
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "kind: snapshot version={version} bytes={} last_included_seq={last_included_seq} next_seq={next_seq} live_orders={live_orders} max_orders={} grid_len={} tick_size={} grid_start_tick={} default_stp={}",
+                    summary.file_bytes,
+                    config.max_orders,
+                    config.grid_len,
+                    config.tick_size,
+                    config.grid_start_tick,
+                    stp_token(config.default_stp),
+                );
+                println!("verdict: ok");
+            }
+        }
+    }
+}
+
+fn run_inspect(sub: &ArgMatches) -> ExitCode {
+    let path = sub
+        .get_one::<PathBuf>("path")
+        .expect("the parser requires PATH");
+    let json = sub.get_flag("json");
+    match inspect(path) {
+        Ok(summary) => {
+            print_inspect(&summary, json);
+            ExitCode::SUCCESS
+        }
+        Err(VerifyError::Usage(message)) => fail(&message),
+        Err(VerifyError::Corrupt { error, .. }) => corrupt(&error),
+    }
+}
+
 fn run_bench(sub: &ArgMatches) -> ExitCode {
     let seed = *sub.get_one::<u64>("seed").expect("seed has a default");
     let ops = *sub.get_one::<u64>("ops").expect("ops has a default");
@@ -1300,6 +1569,7 @@ where
         Some(("verify", sub)) => run_verify(sub),
         Some(("snapshot", sub)) => run_snapshot(sub),
         Some(("checkpoint", sub)) => run_checkpoint(sub),
+        Some(("inspect", sub)) => run_inspect(sub),
         Some(("bench", sub)) => run_bench(sub),
         Some(("completions", sub)) => run_completions(sub),
         _ => ExitCode::from(2),

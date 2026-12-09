@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>chronicle-lob WASM Order Book & CWAL Playground</title>
+<style>
+  :root { color-scheme: dark; --bg: #0d1117; --card: #161b22; --border: #30363d; --fg: #e6edf3; --muted: #8b949e; --ok: #34d399; --err: #f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: var(--bg); color: var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  h2 { margin: 0; font-size: 13px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input, select, textarea, button { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: #010409; color: var(--fg); }
+  textarea { width: 100%; min-height: 76px; resize: vertical; }
+  button { background: #1f6feb; border-color: #388bfd; font-weight: 600; cursor: pointer; }
+  .mono { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  svg { width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h2>1. Live Deterministic Book &amp; 64-ary Bitmap Inspector (Rust WASM)</h2>
+    <div class="row">
+      <select id="op"><option value="add">add</option><option value="amend">amend</option><option value="cancel">cancel</option><option value="cancel_by_participant">cancel_by_participant</option></select>
+      <label>id <input id="oid" type="number" value="5" style="width:68px"></label>
+      <label>part <input id="part" type="number" value="30" style="width:64px"></label>
+      <select id="side"><option value="bid">bid</option><option value="ask">ask</option></select>
+      <select id="otype"><option value="limit">limit</option><option value="ioc">ioc</option><option value="fok">fok</option><option value="post-only">post-only</option></select>
+      <label>px <input id="px" type="number" value="102" min="90" max="217" style="width:68px"></label>
+      <label>qty <input id="qty" type="number" value="4" min="1" style="width:68px"></label>
+      <button id="submitBtn" type="button" disabled>Submit</button>
+      <button id="resetBtn" type="button" disabled style="background:#30363d;border-color:#484f58">Reset</button>
+    </div>
+    <div id="bookStatus" class="mono">Loading WASM...</div>
+    <div id="bookSvg"></div>
+    <div id="eventsOut" class="mono" style="color:var(--muted)"></div>
+  </div>
+  <div class="card">
+    <h2>2. CWAL v1 Binary Frame &amp; CRC32C Tamper Decoder</h2>
+    <div class="row">
+      <button id="flipBtn" type="button" disabled style="background:#b62324;border-color:#f85149">Flip Byte 36</button>
+      <button id="truncBtn" type="button" disabled style="background:#9e6a03;border-color:#d29922">Truncate 12 Bytes (Torn Tail)</button>
+      <button id="syncHexBtn" type="button" disabled style="background:#238636;border-color:#3fb950">Load Live Session Hex</button>
+    </div>
+    <textarea id="hexIn"></textarea>
+    <div id="walSvg"></div>
+    <div id="walOut" class="mono"></div>
+  </div>
+</div>
+<script type="module">
+  import init, { PlaygroundBook, inspect_cwal_hex } from "./pkg/chronicle_playground.js";
+  let book;
+  let lastCleanHex = "";
+  function renderWal() {
+    const r = JSON.parse(inspect_cwal_hex(document.getElementById("hexIn").value));
+    document.getElementById("walSvg").innerHTML = r.svg;
+    const out = document.getElementById("walOut");
+    out.style.color = r.ok ? "var(--ok)" : "var(--err)";
+    out.textContent = r.ok ? r.decoded.map((f) => `#${f.seq} @${f.offset}: ${f.summary}`).join("\n") : r.error;
+  }
+  function applyBookState(rawJson, syncHex) {
+    const r = JSON.parse(rawJson);
+    const st = document.getElementById("bookStatus");
+    st.style.color = r.ok ? "var(--ok)" : "var(--err)";
+    st.textContent = r.ok ? `accepted | live_orders=${r.live_orders} | next_seq=${r.next_seq} | cwal_bytes=${r.cwal_bytes}` : `rejected (atomic): ${r.error}`;
+    document.getElementById("bookSvg").innerHTML = r.svg;
+    document.getElementById("eventsOut").textContent = r.events.join("\n");
+    lastCleanHex = r.cwal_hex;
+    if (syncHex) { document.getElementById("hexIn").value = lastCleanHex; renderWal(); }
+  }
+  init().then(() => {
+    book = new PlaygroundBook();
+    for (const id of ["submitBtn", "resetBtn", "flipBtn", "truncBtn", "syncHexBtn"]) document.getElementById(id).disabled = false;
+    document.getElementById("submitBtn").addEventListener("click", () => {
+      const json = book.submit_command(
+        document.getElementById("op").value, BigInt(document.getElementById("oid").value || "0"),
+        Number(document.getElementById("part").value || "0"), document.getElementById("side").value,
+        document.getElementById("otype").value, BigInt(document.getElementById("px").value || "0"),
+        BigInt(document.getElementById("qty").value || "0")
+      );
+      applyBookState(json, true);
+    });
+    document.getElementById("resetBtn").addEventListener("click", () => { book.reset(); applyBookState(book.state_json(), true); });
+    document.getElementById("hexIn").addEventListener("input", renderWal);
+    document.getElementById("flipBtn").addEventListener("click", () => {
+      const hex = document.getElementById("hexIn").value.replace(/\s+/g, "");
+      if (hex.length >= 74) {
+        const b = (parseInt(hex.slice(72, 74), 16) ^ 0x01).toString(16).padStart(2, "0");
+        document.getElementById("hexIn").value = hex.slice(0, 72) + b + hex.slice(74);
+        renderWal();
+      }
+    });
+    document.getElementById("truncBtn").addEventListener("click", () => {
+      const hex = document.getElementById("hexIn").value.replace(/\s+/g, "");
+      if (hex.length > 24) { document.getElementById("hexIn").value = hex.slice(0, -24); renderWal(); }
+    });
+    document.getElementById("syncHexBtn").addEventListener("click", () => { document.getElementById("hexIn").value = lastCleanHex; renderWal(); });
+    applyBookState(book.state_json(), true);
+  }).catch((err) => { document.getElementById("bookStatus").textContent = String(err); });
+</script>
+</body>
+</html>

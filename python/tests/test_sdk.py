@@ -24,7 +24,7 @@ def _repack_frame_crc(frame: bytearray) -> bytes:
 
 class ChronicleLobSdkTests(unittest.TestCase):
     def test_version_matches_package(self) -> None:
-        self.assertEqual(chronicle_lob.__version__, "0.3.6")
+        self.assertEqual(chronicle_lob.__version__, "0.4.0")
         self.assertEqual(chronicle_lob.version(), chronicle_lob.__version__)
 
     def test_completions_all_shells_and_invalid_shell(self) -> None:
@@ -38,6 +38,7 @@ class ChronicleLobSdkTests(unittest.TestCase):
                 "verify",
                 "snapshot",
                 "checkpoint",
+                "inspect",
                 "bench",
                 "completions",
             ):
@@ -332,6 +333,42 @@ class ChronicleLobSdkTests(unittest.TestCase):
                 chronicle_lob.read_snapshot_header(snap_bytes[:-1])
             with self.assertRaisesRegex(chronicle_lob.ChronicleError, r"bad magic"):
                 chronicle_lob.read_snapshot_header(b"CWAL" + snap_bytes[4:])
+
+    def test_inspect_wal_and_snapshot(self) -> None:
+        config = chronicle_lob.BookSpec(
+            max_orders=64,
+            grid_len=640,
+            tick_size=1,
+            grid_start_tick=1,
+            default_stp="cancel-incoming",
+        )
+        builder = chronicle_lob.WalBuilder()
+        builder.add(order_id=1, participant=10, side="bid", price=100, qty=5)
+        builder.amend(order_id=1, new_price=100, new_qty=7)
+        builder.cancel(order_id=1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            wal_path = builder.write(tmp_dir / "session.wal")
+            snap_path = tmp_dir / "session.snap"
+            chronicle_lob.snapshot(wal_path, snap_path, config=config)
+
+            wal_info = chronicle_lob.inspect(wal_path)
+            self.assertEqual(wal_info.kind, "wal")
+            self.assertEqual(wal_info.verdict, "ok")
+            self.assertEqual(wal_info.frames, 3)
+            self.assertEqual(wal_info.first_seq, 1)
+            self.assertEqual(wal_info.last_seq, 3)
+            self.assertEqual(wal_info.add_count, 1)
+            self.assertEqual(wal_info.amend_count, 1)
+            self.assertEqual(wal_info.cancel_count, 1)
+
+            snap_info = chronicle_lob.inspect(snap_path)
+            self.assertEqual(snap_info.kind, "snapshot")
+            self.assertEqual(snap_info.verdict, "ok")
+            self.assertEqual(snap_info.last_included_seq, 3)
+            self.assertEqual(snap_info.live_orders, 0)
+            self.assertEqual(snap_info.config, config)
 
 
 if __name__ == "__main__":
