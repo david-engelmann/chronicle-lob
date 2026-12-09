@@ -101,7 +101,7 @@ pub use snapshot::{
     decode_snapshot, encode_snapshot, encoded_len, load_snapshot, save_snapshot,
     save_snapshot_with_buffer, snapshot_config,
 };
-pub use writer::{SyncPolicy, WalSink, WalWriter};
+pub use writer::{SyncPolicy, WalSink, WalWriter, repair_wal, truncate_torn_tail};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

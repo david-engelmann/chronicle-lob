@@ -53,7 +53,7 @@ Passing both `--snapshot` and explicit grid flags is a usage error (`exit 2`) by
 `python/chronicle_lob/__init__.py` provides zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 binary codecs alongside typed `chronicle-cli` wrappers:
 
 - **Pure-Python binary codecs (no subprocess required):** `WalBuilder`, `read_wal_frames`, `iter_wal_frames`, `read_snapshot_header`, `crc32c`, `BookSpec`.
-- **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`, `version`.
+- **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`, `version`.
 
 See [examples/market_session_and_replay.py](examples/market_session_and_replay.py) for a complete runnable workflow.
 
@@ -63,7 +63,7 @@ See [examples/market_session_and_replay.py](examples/market_session_and_replay.p
 2. **Determinism gate (`INV-DET-1`).** Source files under `crates/chronicle-core/src` (excluding `reference_book.rs`) and `crates/chronicle-wal/src` must **never** contain the tokens `SystemTime`, `Instant`, `thread_rng`, `RandomState`, `DefaultHasher`, `HashMap`, or `HashSet`, even inside comments. CI scans source text directly and fails on any match.
 3. **Forbid unsafe.** Every production target keeps `#![forbid(unsafe_code)]`.
 4. **Prose and README gates (`CHECK-DOC-1`).**
-   - Never put measured latency or throughput numbers (`ns`, `ops/sec`, `MiB/s`, etc.) in `README.md`; recorded numbers belong only in `docs/PERFORMANCE.md`.
+   - Never put measured latency or throughput numbers in `README.md` or release notes unless they name the exact benchmark, book configuration, commit, workflow run, and machine class matching `docs/PERFORMANCE.md`.
    - Keep all links in `README.md` as canonical `https://...` URLs so PyPI renders the package page without broken relative links.
    - Never use em dashes or en dashes in Markdown files; use standard ASCII hyphens (`-`), commas, or periods.
 5. **Local verification gate.** Run `make ci` (and `make book` plus `make fuzz-check` when touching docs or decoders) with `--locked` before concluding any change.

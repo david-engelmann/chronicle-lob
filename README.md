@@ -133,7 +133,7 @@ irm https://raw.githubusercontent.com/david-engelmann/chronicle-lob/main/install
 # Cargo / cargo-binstall
 cargo install chronicle-lob-cli
 
-# Python 3.9+ SDK + bundled chronicle-cli wheel
+# Python 3.10+ SDK + bundled chronicle-cli wheel
 pip install chronicle-lob
 ```
 
@@ -178,6 +178,9 @@ Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that al
 # Verify a snapshot + WAL seam in ~8 KiB RAM (exit 0 healthy, 1 corrupt, 2 usage/IO)
 chronicle-cli verify --wal session.wal --snapshot session.snap
 
+# Truncate any clean trailing torn crash bytes before resuming appends (exit 0 healthy/repaired)
+chronicle-cli repair --wal session.wal --json
+
 # Inspect headers, sequence bounds, and command counts for a WAL or snapshot
 chronicle-cli inspect session.wal --json
 
@@ -187,8 +190,9 @@ chronicle-cli replay --wal session.wal --snapshot session.snap
 # Roll an atomic checkpoint snapshot and archive the covered WAL segment
 chronicle-cli checkpoint --wal session.wal --snapshot session.snap --out session.snap
 
-# Run a seeded synthetic workload and emit single-line JSON metrics
+# Run a seeded synthetic workload (optional --latency adds p50..p99.99 and ops/sec)
 chronicle-cli bench --ops 100000 --seed 42 --json
+chronicle-cli bench --ops 100000 --seed 42 --latency --json
 ```
 
 The `chronicle_lob` Python package includes zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 codecs alongside typed CLI wrappers.
@@ -218,10 +222,23 @@ assert verdict.ok and len(frames) == 2
 Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) is enforced in CI on Linux, macOS, and Windows.
 
 - **Steady-state zero-allocation proof (`alloc_proof.rs`).** A counting global allocator runs `1,000,000` mixed adds, matches, amends, cancels, depth snapshots, and `EventBuffer` drains after `Book::new` and asserts `0` allocations and `0` bytes (`INV-ALLOC-1..3`).
-- **Dual-seed differential `ReferenceBook` sweeps.** `10,000 x 2` seeded `proptest` command sequences compare `chronicle-core::Book` event-for-event and level-for-level against an independent `BTreeMap` + `VecDeque` oracle (`INV-BOOK-1..5`).
+- **Dual-seed differential `ReferenceBook` sweeps.** `10,000 x 2` seeded `proptest` command sequences compare `chronicle-core::Book` event-for-event and level-for-level against an independent `BTreeMap` + `VecDeque` oracle (`INV-BOOK-1..4`).
 - **Crash-tail & byte-flip fault matrix.** Exhaustive truncation and byte-corruption tests exercise every row of the `CWAL` v1 and `CSNP` v1 disambiguation tables (`INV-WAL-2`, `INV-SNAP-1`), complemented by standalone `cargo-fuzz` targets under [`fuzz/`](https://github.com/david-engelmann/chronicle-lob/tree/main/fuzz).
 - **Source determinism scan (`INV-DET-1`).** CI scans `chronicle-core` and `chronicle-wal` source text to forbid `SystemTime`, `Instant`, `thread_rng`, `RandomState`, `DefaultHasher`, `HashMap`, and `HashSet`.
-- **Recorded latency and throughput baselines.** Criterion microbenchmark baselines with commit and hardware provenance live exclusively in [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md) (`CHECK-DOC-1`).
+
+### Measured Latency & Throughput (v0.4.0)
+
+Recorded on GitHub-hosted `ubuntu-latest` (Criterion 0.8.2 slope estimates, `workflow run 48361920871`, commit `7fe82857`; 12,000-order, 240-level occupied book; full provenance and history in [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md), per `CHECK-DOC-1`):
+
+| Benchmark | Workload & book config | Median / Slope | Throughput |
+| --- | --- | --- | --- |
+| `add_cancel_best/add_resting` | 1,000 resting limit adds on 12,000-order book | `44.48 ns` / op | `22.48 Melem/s` |
+| `add_cancel_best/cancel` | 1,000 cancels on 12,000-order book | `24.04 ns` / op | `41.60 Melem/s` |
+| `best_bid_ask/best_bid_ask` | Best bid and ask lookup on occupied book | `11.75 ns` / call | `85.14 Melem/s` |
+| `amend/amend_resting` | 1,000 price/qty amends on 12,000-order book | `26.24 ns` / amend | `38.12 Melem/s` |
+| `match_sweep/sweep_60_levels_600_makers` | Single incoming order filling 600 makers across 60 levels | `18.00 us` / sweep | `33.33 Melem/s` |
+| `wal_append/append_add_frame` | 72-byte `CWAL` v1 add frame into discarding sink | `42.53 ns` / frame | `1.58 GiB/s` |
+| `recovery/recover_from_reader_5000_frames` | Bounded 8 KiB streaming recovery of 5,000 frames (360 KB) | `421.29 us` | `814.94 MiB/s` |
 
 ---
 
@@ -231,7 +248,7 @@ Every guarantee in [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chr
 | --- | --- | --- |
 | [`chronicle-core`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-core/README.md) | [crates.io](https://crates.io/crates/chronicle-core) · [docs.rs](https://docs.rs/chronicle-core) | Zero-dependency matching engine, 64-ary bitmaps, SoA arena, and `EventBuffer` (`#![forbid(unsafe_code)]`). |
 | [`chronicle-wal`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-wal/README.md) | [crates.io](https://crates.io/crates/chronicle-wal) · [docs.rs](https://docs.rs/chronicle-wal) | `CWAL` v1 writer/scanner, atomic `CSNP` v1 snapshots, and ~8 KiB streaming crash recovery (`std` only). |
-| [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`). |
+| [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`). |
 | [`chronicle-lob`](https://pypi.org/project/chronicle-lob/) | [PyPI](https://pypi.org/project/chronicle-lob/) | Pure-Python `CWAL` / `CSNP` binary codecs and typed `chronicle-cli` SDK. |
 
 - **Specifications.** [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) · [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) · [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md)

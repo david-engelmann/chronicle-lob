@@ -922,6 +922,7 @@ fn completions_supports_all_shells_and_covers_parser_surface() {
         vec![
             "replay",
             "verify",
+            "repair",
             "snapshot",
             "checkpoint",
             "inspect",
@@ -1064,4 +1065,70 @@ fn inspect_reports_wal_and_snapshot_and_detects_corruption() {
     let missing_path = session.dir.join("missing.wal");
     let missing_out = run_cli(&["inspect", missing_path.to_str().expect("utf-8")]);
     assert_eq!(missing_out.status.code(), Some(2));
+}
+
+#[test]
+fn repair_truncates_torn_tail_and_preserves_corrupt_files() {
+    let session = build_session("repair");
+    let original_bytes = fs::read(&session.wal).expect("read clean wal");
+    let mut torn_bytes = original_bytes.clone();
+    torn_bytes.extend_from_slice(&[0x43, 0x57, 0x41, 0x4C, 1, 0, 32, 0]);
+    let torn_path = session.dir.join("torn.wal");
+    fs::write(&torn_path, &torn_bytes).expect("write torn wal");
+
+    let repair_json = run_cli(&["repair", "--wal", torn_path.to_str().unwrap(), "--json"]);
+    assert_eq!(repair_json.status.code(), Some(0));
+    let val: serde_json::Value =
+        serde_json::from_slice(&repair_json.stdout).expect("valid repair json");
+    assert_eq!(val["verdict"], "ok");
+    assert_eq!(val["repaired"], true);
+    assert_eq!(val["discarded_trailing_bytes"], 8);
+    assert_eq!(val["valid_bytes"], original_bytes.len() as u64);
+    assert_eq!(fs::read(&torn_path).expect("reread"), original_bytes);
+
+    // Corrupt mid-log WAL exits 1 without truncating.
+    let mut corrupt = original_bytes;
+    corrupt[45] ^= 0x01;
+    let corrupt_path = session.dir.join("corrupt.wal");
+    fs::write(&corrupt_path, &corrupt).expect("write corrupt wal");
+    let corrupt_out = run_cli(&["repair", "--wal", corrupt_path.to_str().unwrap()]);
+    assert_eq!(corrupt_out.status.code(), Some(1));
+    assert_eq!(fs::read(&corrupt_path).expect("unchanged"), corrupt);
+
+    // Missing WAL exits 2.
+    let missing = run_cli(&[
+        "repair",
+        "--wal",
+        session.dir.join("nope.wal").to_str().unwrap(),
+    ]);
+    assert_eq!(missing.status.code(), Some(2));
+    let _ = fs::remove_dir_all(&session.dir);
+}
+
+#[test]
+fn bench_latency_emits_percentiles_while_default_stays_deterministic() {
+    let first = run_cli(&["bench", "--ops", "5000", "--seed", "7", "--json"]);
+    let second = run_cli(&["bench", "--ops", "5000", "--seed", "7", "--json"]);
+    assert_eq!(first.status.code(), Some(0));
+    assert_eq!(first.stdout, second.stdout);
+    let plain_val: serde_json::Value = serde_json::from_slice(&first.stdout).expect("plain json");
+    assert!(plain_val.get("p50_ns").is_none());
+
+    let lat_out = run_cli(&[
+        "bench",
+        "--ops",
+        "5000",
+        "--seed",
+        "7",
+        "--latency",
+        "--json",
+    ]);
+    assert_eq!(lat_out.status.code(), Some(0));
+    let lat_val: serde_json::Value = serde_json::from_slice(&lat_out.stdout).expect("lat json");
+    assert!(lat_val["ops_per_sec"].as_u64().unwrap_or(0) > 0);
+    assert!(lat_val.get("p50_ns").is_some());
+    assert!(lat_val.get("p95_ns").is_some());
+    assert!(lat_val.get("p99_ns").is_some());
+    assert!(lat_val.get("p99_9_ns").is_some());
+    assert!(lat_val.get("p99_99_ns").is_some());
 }

@@ -3,103 +3,157 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>chronicle-lob WASM Order Book & CWAL Playground</title>
+<title>chronicle-lob 4-Panel X-Ray WASM Matching Engine</title>
 <style>
-  :root { color-scheme: dark; --bg: #0d1117; --card: #161b22; --border: #30363d; --fg: #e6edf3; --muted: #8b949e; --ok: #34d399; --err: #f87171; }
+  :root { color-scheme: dark; --bg:#0d1117; --card:#161b22; --panel:#010409; --border:#30363d; --fg:#e6edf3; --muted:#8b949e; --ok:#34d399; --err:#f87171; --acc:#58a6ff; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 18px; background: var(--bg); color: var(--fg); font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
-  .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  h2 { margin: 0; font-size: 13px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  input, select, textarea, button { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: #010409; color: var(--fg); }
-  textarea { width: 100%; min-height: 76px; resize: vertical; }
-  button { background: #1f6feb; border-color: #388bfd; font-weight: 600; cursor: pointer; }
-  .mono { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
-  svg { width: 100%; height: auto; display: block; }
+  body { margin: 0; padding: 14px; background: var(--bg); color: var(--fg); font: 12.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 1140px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 11px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button, input, select { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--acc); }
+  button.active { background: #1f6feb; border-color: #388bfd; font-weight: 700; }
+  button.act { background: #19532b; border-color: #3fb950; font-weight: 700; }
+  button.warn { background: #6e1b1e; border-color: #f85149; }
+  .svgbox { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; padding: 4px; }
+  .svgbox svg { width: 100%; height: auto; display: block; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .hexgrid { display: flex; flex-wrap: wrap; gap: 3px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; max-height: 155px; overflow-y: auto; font: 11px ui-monospace, monospace; }
+  .hb { padding: 2px 4px; border-radius: 3px; cursor: pointer; user-select: none; border: 1px solid transparent; }
+  .hb:hover { border-color: #fff; }
+  .hb.flipped { outline: 2px solid #f87171; background: #5b1417 !important; color: #fff; }
+  .f-magic { background:#1f3b5c; } .f-ver,.f-hdr,.f-kver,.f-kind { background:#2b3142; } .f-seq { background:#1b4d3e; } .f-len { background:#4b3b18; } .f-rsv { background:#21262d; color:#6e7681; } .f-crc { background:#5c1f35; } .f-pay { background:#192736; }
+  .mono { font: 11.5px ui-monospace, monospace; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; white-space: pre-wrap; max-height: 120px; overflow: auto; }
+  .pill { padding: 3px 8px; border-radius: 99px; background: var(--panel); border: 1px solid var(--border); font: 11px ui-monospace, monospace; color: var(--muted); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
-    <h2>1. Live Deterministic Book &amp; 64-ary Bitmap Inspector (Rust WASM)</h2>
+    <div id="presetBar" class="row"></div>
+    <div id="presetDesc" style="color:var(--muted);font-size:12px">Loading chronicle-core + chronicle-wal WASM...</div>
     <div class="row">
-      <select id="op"><option value="add">add</option><option value="amend">amend</option><option value="cancel">cancel</option><option value="cancel_by_participant">cancel_by_participant</option></select>
-      <label>id <input id="oid" type="number" value="5" style="width:68px"></label>
-      <label>part <input id="part" type="number" value="30" style="width:64px"></label>
-      <select id="side"><option value="bid">bid</option><option value="ask">ask</option></select>
-      <select id="otype"><option value="limit">limit</option><option value="ioc">ioc</option><option value="fok">fok</option><option value="post-only">post-only</option></select>
-      <label>px <input id="px" type="number" value="102" min="90" max="217" style="width:68px"></label>
-      <label>qty <input id="qty" type="number" value="4" min="1" style="width:68px"></label>
-      <button id="submitBtn" type="button" disabled>Submit</button>
-      <button id="resetBtn" type="button" disabled style="background:#30363d;border-color:#484f58">Reset</button>
+      <label>Id <input id="oid" type="number" min="0" value="9" style="width:62px"></label>
+      <label>Part <input id="pid" type="number" min="0" value="30" style="width:58px"></label>
+      <label>Side <select id="side"><option value="bid">bid</option><option value="ask">ask</option></select></label>
+      <label>Type <select id="otype"><option value="limit">limit</option><option value="ioc">ioc</option><option value="fok">fok</option><option value="post-only">post-only</option></select></label>
+      <label>STP <select id="stp"><option value="default">default</option><option value="cancel-incoming">cancel-incoming</option><option value="cancel-resting">cancel-resting</option><option value="cancel-both">cancel-both</option></select></label>
+      <label>Px <input id="px" type="number" min="100" max="8291" value="110" style="width:68px"></label>
+      <label>Qty <input id="qty" type="number" min="0" value="5" style="width:60px"></label>
+      <button id="addBtn" class="act" type="button">Add</button>
+      <button id="amendBtn" type="button">Amend</button>
+      <button id="cancelBtn" class="warn" type="button">Cancel #Id</button>
+      <button id="massBtn" class="warn" type="button">MassCancel Part</button>
+      <button id="resetBtn" type="button">Reset Preset</button>
     </div>
-    <div id="bookStatus" class="mono">Loading WASM...</div>
-    <div id="bookSvg"></div>
-    <div id="eventsOut" class="mono" style="color:var(--muted)"></div>
+    <div id="statusRow" class="row"></div>
+    <div id="errBanner" class="mono" style="display:none;color:var(--err);border-color:var(--err)"></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><div class="svgbox" id="bookSvg"></div><div class="mono" id="eventLog"></div></div>
+    <div class="card"><div class="svgbox" id="bitmapSvg"></div><div class="svgbox" id="arenaSvg"></div></div>
   </div>
   <div class="card">
-    <h2>2. CWAL v1 Binary Frame &amp; CRC32C Tamper Decoder</h2>
     <div class="row">
-      <button id="flipBtn" type="button" disabled style="background:#b62324;border-color:#f85149">Flip Byte 36</button>
-      <button id="truncBtn" type="button" disabled style="background:#9e6a03;border-color:#d29922">Truncate 12 Bytes (Torn Tail)</button>
-      <button id="syncHexBtn" type="button" disabled style="background:#238636;border-color:#3fb950">Load Live Session Hex</button>
+      <strong style="font-size:12px">4. CWAL v1 Wire Grid &amp; Crash Recovery</strong>
+      <label>Crash-Cut EOF <input id="cutSlider" type="range" min="0" max="0" value="0" style="width:220px;vertical-align:middle"></label>
+      <span id="cutLbl" class="pill">0 / 0 B</span>
+      <button id="eofBtn" type="button">Full EOF</button>
+      <button id="clearFlipBtn" type="button">Clear 1-bit Flip</button>
+      <span class="pill">Click any byte below to flip 1 bit and trigger CRC32C</span>
     </div>
-    <textarea id="hexIn"></textarea>
-    <div id="walSvg"></div>
-    <div id="walOut" class="mono"></div>
+    <div id="walVerdict" class="mono"></div>
+    <div id="hexGrid" class="hexgrid"></div>
   </div>
 </div>
 <script type="module">
-  import init, { PlaygroundBook, inspect_cwal_hex } from "./pkg/chronicle_playground.js";
-  let book;
-  let lastCleanHex = "";
-  function renderWal() {
-    const r = JSON.parse(inspect_cwal_hex(document.getElementById("hexIn").value));
-    document.getElementById("walSvg").innerHTML = r.svg;
-    const out = document.getElementById("walOut");
-    out.style.color = r.ok ? "var(--ok)" : "var(--err)";
-    out.textContent = r.ok ? r.decoded.map((f) => `#${f.seq} @${f.offset}: ${f.summary}`).join("\n") : r.error;
+  import init, { PlaygroundBook, get_presets_json } from "./pkg/chronicle_playground.js";
+  const $ = (id) => document.getElementById(id);
+  let eng = null, presets = [], activePreset = "sweep-fifo", flipIdx = -1;
+
+  function renderPresets() {
+    $("presetBar").innerHTML = "";
+    for (const p of presets) {
+      const b = document.createElement("button");
+      b.textContent = p.title;
+      b.className = p.id === activePreset ? "active" : "";
+      b.onclick = () => {
+        activePreset = p.id;
+        flipIdx = -1;
+        $("presetDesc").textContent = p.summary;
+        const st = JSON.parse(eng.load_preset(p.id));
+        $("cutSlider").max = st.cwal_bytes;
+        $("cutSlider").value = st.cut_len;
+        renderState(st, true);
+        renderPresets();
+      };
+      $("presetBar").appendChild(b);
+    }
   }
-  function applyBookState(rawJson, syncHex) {
-    const r = JSON.parse(rawJson);
-    const st = document.getElementById("bookStatus");
-    st.style.color = r.ok ? "var(--ok)" : "var(--err)";
-    st.textContent = r.ok ? `accepted | live_orders=${r.live_orders} | next_seq=${r.next_seq} | cwal_bytes=${r.cwal_bytes}` : `rejected (atomic): ${r.error}`;
-    document.getElementById("bookSvg").innerHTML = r.svg;
-    document.getElementById("eventsOut").textContent = r.events.join("\n");
-    lastCleanHex = r.cwal_hex;
-    if (syncHex) { document.getElementById("hexIn").value = lastCleanHex; renderWal(); }
+
+  function renderState(st, syncOrderId) {
+    if (syncOrderId) $("oid").value = st.next_order_id;
+    $("cutSlider").max = st.cwal_bytes;
+    $("cutSlider").value = st.cut_len;
+    $("cutLbl").textContent = `${st.cut_len} / ${st.cwal_bytes} B`;
+    $("bookSvg").innerHTML = st.svg_book;
+    $("bitmapSvg").innerHTML = st.svg_bitmap;
+    $("arenaSvg").innerHTML = st.svg_arena;
+    $("eventLog").textContent = st.events.length ? st.events.join("\n") : "(no events)";
+    $("errBanner").style.display = st.error ? "block" : "none";
+    $("errBanner").textContent = st.error || "";
+    $("statusRow").innerHTML = `<span class="pill">seq=${st.seq}</span><span class="pill">live=${st.live_orders}</span><span class="pill">CSNP=${st.csnp_bytes} B</span><span class="pill">CWAL=${st.cwal_bytes} B</span>`;
+
+    const w = st.wal_eval;
+    const vEl = $("walVerdict");
+    if (w.ok) {
+      vEl.style.color = "var(--ok)";
+      vEl.textContent = `scan_log + recover: OK · frames=${w.frames} · valid_bytes=${w.valid_bytes} · discarded_torn_tail=${w.discarded} · recovered_live_orders=${w.recovered_live_orders} · recovered==live CSNP: ${w.exact_match}`;
+    } else {
+      vEl.style.color = "var(--err)";
+      vEl.textContent = `WAL ERROR (exit 1): ${w.error}`;
+    }
+
+    const grid = $("hexGrid");
+    grid.innerHTML = "";
+    for (const cell of st.cwal_tagged) {
+      const s = document.createElement("span");
+      s.className = `hb f-${cell.f}${cell.off === st.flip_idx ? " flipped" : ""}`;
+      s.textContent = cell.b.toString(16).padStart(2, "0");
+      s.title = `offset=${cell.off} frame=${cell.fi} field=${cell.f} hex=0x${s.textContent}`;
+      s.onclick = () => {
+        flipIdx = flipIdx === cell.off ? -1 : cell.off;
+        renderState(JSON.parse(eng.inspect_wal_at(Number($("cutSlider").value), flipIdx)), false);
+      };
+      grid.appendChild(s);
+    }
   }
+
+  function runCmd(action) {
+    flipIdx = -1;
+    const st = JSON.parse(eng.submit_command(action, BigInt($("oid").value || 0), Number($("pid").value || 0), $("side").value, $("otype").value, $("stp").value, BigInt($("px").value || 0), BigInt($("qty").value || 0)));
+    renderState(st, st.ok && action === "add");
+  }
+
   init().then(() => {
-    book = new PlaygroundBook();
-    for (const id of ["submitBtn", "resetBtn", "flipBtn", "truncBtn", "syncHexBtn"]) document.getElementById(id).disabled = false;
-    document.getElementById("submitBtn").addEventListener("click", () => {
-      const json = book.submit_command(
-        document.getElementById("op").value, BigInt(document.getElementById("oid").value || "0"),
-        Number(document.getElementById("part").value || "0"), document.getElementById("side").value,
-        document.getElementById("otype").value, BigInt(document.getElementById("px").value || "0"),
-        BigInt(document.getElementById("qty").value || "0")
-      );
-      applyBookState(json, true);
-    });
-    document.getElementById("resetBtn").addEventListener("click", () => { book.reset(); applyBookState(book.state_json(), true); });
-    document.getElementById("hexIn").addEventListener("input", renderWal);
-    document.getElementById("flipBtn").addEventListener("click", () => {
-      const hex = document.getElementById("hexIn").value.replace(/\s+/g, "");
-      if (hex.length >= 74) {
-        const b = (parseInt(hex.slice(72, 74), 16) ^ 0x01).toString(16).padStart(2, "0");
-        document.getElementById("hexIn").value = hex.slice(0, 72) + b + hex.slice(74);
-        renderWal();
-      }
-    });
-    document.getElementById("truncBtn").addEventListener("click", () => {
-      const hex = document.getElementById("hexIn").value.replace(/\s+/g, "");
-      if (hex.length > 24) { document.getElementById("hexIn").value = hex.slice(0, -24); renderWal(); }
-    });
-    document.getElementById("syncHexBtn").addEventListener("click", () => { document.getElementById("hexIn").value = lastCleanHex; renderWal(); });
-    applyBookState(book.state_json(), true);
-  }).catch((err) => { document.getElementById("bookStatus").textContent = String(err); });
+    presets = JSON.parse(get_presets_json());
+    eng = new PlaygroundBook();
+    const initial = JSON.parse(eng.load_preset("sweep-fifo"));
+    $("presetDesc").textContent = presets[0].summary;
+    renderPresets();
+    renderState(initial, true);
+    $("addBtn").onclick = () => runCmd("add");
+    $("amendBtn").onclick = () => runCmd("amend");
+    $("cancelBtn").onclick = () => runCmd("cancel");
+    $("massBtn").onclick = () => runCmd("cancel_by_participant");
+    $("resetBtn").onclick = () => { flipIdx = -1; renderState(JSON.parse(eng.reset()), true); };
+    $("cutSlider").oninput = () => renderState(JSON.parse(eng.inspect_wal_at(Number($("cutSlider").value), flipIdx)), false);
+    $("eofBtn").onclick = () => renderState(JSON.parse(eng.inspect_wal_at(Number($("cutSlider").max), flipIdx)), false);
+    $("clearFlipBtn").onclick = () => { flipIdx = -1; renderState(JSON.parse(eng.inspect_wal_at(Number($("cutSlider").value), -1)), false); };
+  }).catch((e) => { $("presetDesc").textContent = String(e); });
 </script>
 </body>
 </html>

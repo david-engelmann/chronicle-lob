@@ -36,6 +36,7 @@ class ChronicleLobSdkTests(unittest.TestCase):
             for subcmd in (
                 "replay",
                 "verify",
+                "repair",
                 "snapshot",
                 "checkpoint",
                 "inspect",
@@ -369,6 +370,33 @@ class ChronicleLobSdkTests(unittest.TestCase):
             self.assertEqual(snap_info.last_included_seq, 3)
             self.assertEqual(snap_info.live_orders, 0)
             self.assertEqual(snap_info.config, config)
+
+    def test_repair_and_bench_latency(self) -> None:
+        config = chronicle_lob.BookSpec(
+            max_orders=64,
+            grid_len=640,
+            tick_size=1,
+            grid_start_tick=1,
+        )
+        builder = chronicle_lob.WalBuilder()
+        builder.add(order_id=1, participant=10, side="bid", price=100, qty=5)
+        raw = builder.to_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            wal_path = Path(tmp) / "torn.wal"
+            wal_path.write_bytes(raw + b"CWAL\x01\x00\x20\x00")
+            rep = chronicle_lob.repair(wal_path)
+            self.assertTrue(rep.repaired)
+            self.assertEqual(rep.discarded_trailing_bytes, 8)
+            self.assertEqual(rep.valid_bytes, len(raw))
+            self.assertEqual(wal_path.read_bytes(), raw)
+            ver = chronicle_lob.verify(wal_path, config=config)
+            self.assertEqual(ver.discarded_trailing_bytes, 0)
+
+        lat = chronicle_lob.bench(ops=5_000, seed=7, latency=True)
+        self.assertIsNotNone(lat.ops_per_sec)
+        self.assertIsNotNone(lat.p50_ns)
+        self.assertIsNotNone(lat.p99_ns)
+        self.assertIsNotNone(lat.p99_99_ns)
 
 
 if __name__ == "__main__":

@@ -332,8 +332,12 @@ fn scan_streamed(bytes: &[u8], chunk: usize) -> Result<ScanOutcome, WalError> {
         scanner.feed(part, &mut frames)?;
     }
     let discarded_trailing_bytes = scanner.finish(&mut frames)?;
+    let valid_bytes = u64::try_from(bytes.len())
+        .unwrap_or(u64::MAX)
+        .saturating_sub(u64::try_from(discarded_trailing_bytes).unwrap_or(u64::MAX));
     Ok(ScanOutcome {
         frames,
+        valid_bytes,
         discarded_trailing_bytes,
     })
 }
@@ -342,7 +346,7 @@ fn scan_streamed(bytes: &[u8], chunk: usize) -> Result<ScanOutcome, WalError> {
 /// slice and streaming forms: the report fields plus the encoded
 /// snapshot bytes of the recovered book, so the forms agree only
 /// if they agree on everything observable.
-type RecoveryOutcome = (Option<u64>, usize, usize, usize, u64, Vec<u8>);
+type RecoveryOutcome = (Option<u64>, usize, usize, u64, usize, u64, Vec<u8>);
 
 /// Render one recovery to its canonical outcome.
 fn recovery_outcome(recovery: &Recovery) -> RecoveryOutcome {
@@ -353,6 +357,7 @@ fn recovery_outcome(recovery: &Recovery) -> RecoveryOutcome {
         report.snapshot_seq,
         report.frames_skipped,
         report.frames_applied,
+        report.valid_bytes,
         report.discarded_trailing_bytes,
         report.last_recovered_seq,
         encoded,

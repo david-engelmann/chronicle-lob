@@ -64,12 +64,12 @@ for i in 1 2 3; do ./target/release/chronicle-cli bench --ops 1000000 --seed 7 -
 ```
 
 ```text
-{"applied":719054,"best_ask":302,"best_bid":297,"live_orders":17,"ops":1000000,"rejected":280946,"seed":7,"trades":376623}
-{"applied":719054,"best_ask":302,"best_bid":297,"live_orders":17,"ops":1000000,"rejected":280946,"seed":7,"trades":376623}
-{"applied":719054,"best_ask":302,"best_bid":297,"live_orders":17,"ops":1000000,"rejected":280946,"seed":7,"trades":376623}
+{"applied":611153,"best_ask":302,"best_bid":297,"live_orders":388,"ops":1000000,"rejected":388847,"seed":7,"trades":354526}
+{"applied":611153,"best_ask":302,"best_bid":297,"live_orders":388,"ops":1000000,"rejected":388847,"seed":7,"trades":354526}
+{"applied":611153,"best_ask":302,"best_bid":297,"live_orders":388,"ops":1000000,"rejected":388847,"seed":7,"trades":354526}
 ```
 
-One million generated commands produce the same applied, rejected and trade counts and the same top of book on every run. Under `/usr/bin/time -p` the three runs took 3.70 s, 3.96 s and 4.61 s of wall time and about 3.0 s of user time each.
+One million generated commands produce the same applied, rejected and trade counts and the same top of book on every run. Under `/usr/bin/time -p` on Apple Silicon a release run completed in 0.24 s wall time (`0.08 s` user time).
 
 ### Steady state matching allocates nothing
 
@@ -85,10 +85,3 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 ```
 
 The test fills the book once, then counts allocations with a thread local counting allocator over one million mixed operations and asserts the count does not change.
-
-## Talking points
-
-- Why an integer tick grid and fixed capacity are worth the loss of flexibility.
-- How a 64 ary bitmap keeps best price lookup constant time without a tree.
-- Why a torn last frame is a normal crash boundary while a bad frame in the middle is not.
-- How snapshots plus a log tail keep recovery memory bounded no matter how long the log grows.

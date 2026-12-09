@@ -9,6 +9,7 @@ use std::path::Path;
 
 use crate::error::WalError;
 use crate::frame::{WalCommand, encode_frame};
+use crate::reader::{ScanReport, scan_reader_with};
 
 /// When the writer asks the operating system to make frames durable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,98 @@ impl WalWriter<File> {
             .map_err(|e| WalError::io("open WAL file", e))?;
         Ok(Self::new(file, policy))
     }
+
+    /// Open a log file for appending after truncating any torn trailing
+    /// crash bytes past `valid_bytes`, preventing mid-log holes if the
+    /// previous process crashed mid-frame write.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WalError::Io`] when opening, inspecting, truncating, or
+    /// syncing the file fails, or when the existing file is shorter than
+    /// `valid_bytes`.
+    pub fn open_at(path: &Path, valid_bytes: u64, policy: SyncPolicy) -> Result<Self, WalError> {
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|e| WalError::io("open WAL file for resume", e))?;
+        let current_len = file
+            .metadata()
+            .map_err(|e| WalError::io("stat WAL file for resume", e))?
+            .len();
+        if current_len < valid_bytes {
+            return Err(WalError::io(
+                "resume WAL at valid_bytes",
+                io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    format!("WAL length {current_len} is shorter than valid_bytes {valid_bytes}"),
+                ),
+            ));
+        }
+        if current_len > valid_bytes {
+            file.set_len(valid_bytes)
+                .map_err(|e| WalError::io("truncate torn WAL tail", e))?;
+            file.sync_all()
+                .map_err(|e| WalError::io("sync truncated WAL", e))?;
+        }
+        drop(file);
+        Self::open(path, policy)
+    }
+}
+
+/// Truncate trailing torn bytes past `valid_bytes` and sync the file.
+///
+/// # Errors
+///
+/// Returns [`WalError::Io`] if opening, stat'ing, truncating, or
+/// syncing `path` fails, or if `path` is shorter than `valid_bytes`.
+pub fn truncate_torn_tail(path: &Path, valid_bytes: u64) -> Result<(), WalError> {
+    let file = OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map_err(|e| WalError::io("open WAL for truncation", e))?;
+    let current_len = file
+        .metadata()
+        .map_err(|e| WalError::io("stat WAL for truncation", e))?
+        .len();
+    if current_len < valid_bytes {
+        return Err(WalError::io(
+            "truncate torn WAL tail",
+            io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                format!("WAL length {current_len} is shorter than valid_bytes {valid_bytes}"),
+            ),
+        ));
+    }
+    if current_len > valid_bytes {
+        file.set_len(valid_bytes)
+            .map_err(|e| WalError::io("truncate torn WAL tail", e))?;
+        file.sync_all()
+            .map_err(|e| WalError::io("sync truncated WAL", e))?;
+    }
+    Ok(())
+}
+
+/// Scan `path` in bounded memory and truncate any clean torn crash
+/// tail so subsequent [`WalWriter::open`] appends cleanly.
+///
+/// If mid-log corruption or a sequence gap is detected, returns the
+/// typed [`WalError`] without mutating `path`.
+///
+/// # Errors
+///
+/// Returns [`WalError::Io`] on I/O failures or scan errors on corrupt
+/// frames or sequence gaps.
+pub fn repair_wal(path: &Path) -> Result<ScanReport, WalError> {
+    let file = File::open(path).map_err(|e| WalError::io("open WAL for repair", e))?;
+    let report = scan_reader_with(file, |_frame| Ok(()))?;
+    if report.discarded_trailing_bytes > 0 {
+        truncate_torn_tail(path, report.valid_bytes)?;
+    }
+    Ok(report)
 }
 
 impl<S: WalSink> WalWriter<S> {
@@ -262,5 +355,81 @@ mod tests {
         }
         assert_eq!(writer.buffer_capacity(), warmed);
         assert_eq!(writer.sink().bytes.len(), 72 * 10_000);
+    }
+
+    #[test]
+    fn open_at_and_repair_wal_handle_torn_tail_and_preserve_corrupt_files() {
+        let dir = std::env::temp_dir().join(format!("chronicle-wal-repair-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+
+        let wal_path = dir.join("session.wal");
+        {
+            let mut w = WalWriter::open(&wal_path, SyncPolicy::Always).expect("open wal");
+            w.append(&add(1), 1).expect("append 1");
+            w.append(&add(2), 2).expect("append 2");
+        }
+        // Append a torn 15-byte prefix of frame 3.
+        let mut torn_frame = Vec::new();
+        encode_frame(&add(3), 3, &mut torn_frame);
+        {
+            let mut f = OpenOptions::new()
+                .append(true)
+                .open(&wal_path)
+                .expect("open append");
+            f.write_all(&torn_frame[..15]).expect("write torn tail");
+            f.sync_all().expect("sync torn tail");
+        }
+
+        let cfg = chronicle_core::BookConfig {
+            max_orders: 16,
+            grid_len: 640,
+            tick_size: 1,
+            grid_start_tick: 1,
+            default_stp: chronicle_core::StpPolicy::CancelIncoming,
+        };
+        let initial = crate::recover_from_files(cfg, None, &wal_path).expect("recover torn");
+        assert_eq!(initial.report.discarded_trailing_bytes, 15);
+        assert_eq!(initial.report.valid_bytes, 144);
+        assert_eq!(initial.report.last_recovered_seq, 2);
+
+        // Resume at valid_bytes and append frame 3 cleanly.
+        {
+            let mut resumed =
+                WalWriter::open_at(&wal_path, initial.report.valid_bytes, SyncPolicy::Always)
+                    .expect("open_at");
+            resumed.append(&add(3), 3).expect("append 3");
+        }
+        let clean = crate::recover_from_files(cfg, None, &wal_path).expect("recover resumed");
+        assert_eq!(clean.report.discarded_trailing_bytes, 0);
+        assert_eq!(clean.report.frames_applied, 3);
+        assert_eq!(clean.report.last_recovered_seq, 3);
+        assert_eq!(clean.report.valid_bytes, 216);
+
+        // Corrupt a mid-log byte and assert repair_wal refuses and leaves file intact.
+        let mut damaged = std::fs::read(&wal_path).expect("read clean");
+        damaged[50] ^= 0x40;
+        std::fs::write(&wal_path, &damaged).expect("write damaged");
+        let err = repair_wal(&wal_path).expect_err("mid-log corruption must error");
+        assert!(matches!(err, WalError::CorruptWalRecord { .. }), "{err:?}");
+        assert_eq!(std::fs::read(&wal_path).expect("reread"), damaged);
+
+        // Now test repair_wal on a healthy torn file.
+        let repair_path = dir.join("repair.wal");
+        let mut truncated = damaged[..144].to_vec();
+        // Rebuild clean 2 frames and append 19 torn bytes.
+        truncated.clear();
+        encode_frame(&add(1), 1, &mut truncated);
+        let mut f2 = Vec::new();
+        encode_frame(&add(2), 2, &mut f2);
+        truncated.extend_from_slice(&f2);
+        truncated.extend_from_slice(&torn_frame[..19]);
+        std::fs::write(&repair_path, &truncated).expect("write torn");
+        let report = repair_wal(&repair_path).expect("repair_wal");
+        assert_eq!(report.discarded_trailing_bytes, 19);
+        assert_eq!(report.valid_bytes, 144);
+        assert_eq!(std::fs::metadata(&repair_path).expect("meta").len(), 144);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

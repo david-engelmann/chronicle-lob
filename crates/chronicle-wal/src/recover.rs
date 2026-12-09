@@ -34,6 +34,9 @@ pub struct RecoveryReport {
     pub frames_skipped: usize,
     /// Frames replayed into the book.
     pub frames_applied: usize,
+    /// Total valid bytes in the log prior to any discarded torn crash
+    /// tail.
+    pub valid_bytes: u64,
     /// Trailing torn bytes discarded by the scan (section 9.5).
     pub discarded_trailing_bytes: usize,
     /// The highest sequence recovered, from the snapshot or the log.
@@ -133,7 +136,11 @@ pub fn recover(
     for frame in &scan.frames {
         replayer.apply(frame)?;
     }
-    Ok(replayer.finish(snapshot_seq, scan.discarded_trailing_bytes))
+    Ok(replayer.finish(
+        snapshot_seq,
+        scan.valid_bytes,
+        scan.discarded_trailing_bytes,
+    ))
 }
 
 /// Recover from a byte reader, streaming the log through a
@@ -197,6 +204,7 @@ pub fn recover_from_reader(
     let mut scanner = LogScanner::new();
     let mut frames: Vec<ScannedFrame> = Vec::new();
     let mut chunk = [0u8; 8192];
+    let mut total_bytes_read = 0u64;
     loop {
         let read = match reader.read(&mut chunk) {
             Ok(n) => n,
@@ -206,6 +214,7 @@ pub fn recover_from_reader(
         if read == 0 {
             break;
         }
+        total_bytes_read = total_bytes_read.saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
         scanner.feed(&chunk[..read], &mut frames)?;
         for frame in &frames {
             replayer.apply(frame)?;
@@ -216,7 +225,9 @@ pub fn recover_from_reader(
     for frame in &frames {
         replayer.apply(frame)?;
     }
-    Ok(replayer.finish(snapshot_seq, discarded_trailing_bytes))
+    let valid_bytes = total_bytes_read
+        .saturating_sub(u64::try_from(discarded_trailing_bytes).unwrap_or(u64::MAX));
+    Ok(replayer.finish(snapshot_seq, valid_bytes, discarded_trailing_bytes))
 }
 
 /// Build the base book for a recovery: a snapshot state restored
@@ -305,13 +316,19 @@ impl Replayer {
         Ok(())
     }
 
-    fn finish(self, snapshot_seq: Option<u64>, discarded_trailing_bytes: usize) -> Recovery {
+    fn finish(
+        self,
+        snapshot_seq: Option<u64>,
+        valid_bytes: u64,
+        discarded_trailing_bytes: usize,
+    ) -> Recovery {
         Recovery {
             book: self.book,
             report: RecoveryReport {
                 snapshot_seq,
                 frames_skipped: self.frames_skipped,
                 frames_applied: self.frames_applied,
+                valid_bytes,
                 discarded_trailing_bytes,
                 last_recovered_seq: self.last_recovered_seq,
             },

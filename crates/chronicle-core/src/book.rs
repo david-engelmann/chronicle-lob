@@ -577,23 +577,30 @@ impl Book {
         participant: ParticipantId,
         events: &mut EventBuffer<'_>,
     ) -> Result<usize, BookError> {
-        // Phase 1 and 2, preflight count (no mutation): the exact
-        // event bound is the participant's live order count.
-        let needed = self
-            .arena
-            .state
-            .iter()
-            .zip(self.arena.participant.iter())
-            .filter(|(state, owner)| {
-                **state == crate::arena::STATE_LIVE && **owner == participant.0
-            })
-            .count();
-        if events.remaining() < needed {
-            return Err(BookError::EventBufferFull {
-                needed,
-                available: events.remaining(),
-            });
-        }
+        // Phase 1 and 2, preflight count (no mutation): if the buffer
+        // already has room for every live order on the book, the
+        // participant's live order count cannot exceed it.
+        let total_live = usize::try_from(self.live_order_count()).unwrap_or(usize::MAX);
+        let needed = if events.remaining() >= total_live {
+            None
+        } else {
+            let count = self
+                .arena
+                .state
+                .iter()
+                .zip(self.arena.participant.iter())
+                .filter(|(state, owner)| {
+                    **state == crate::arena::STATE_LIVE && **owner == participant.0
+                })
+                .count();
+            if events.remaining() < count {
+                return Err(BookError::EventBufferFull {
+                    needed: count,
+                    available: events.remaining(),
+                });
+            }
+            Some(count)
+        };
         // Phase 3, execution: ascending slot scan. Detaching the slot
         // being visited cannot disturb the slots not yet visited, so
         // the scan needs no scratch space.
@@ -609,7 +616,9 @@ impl Book {
                 written += 1;
             }
         }
-        debug_assert_eq!(written, needed, "preflight count and scan disagree");
+        if let Some(expected) = needed {
+            debug_assert_eq!(written, expected, "preflight count and scan disagree");
+        }
         Ok(written)
     }
 
