@@ -1,12 +1,12 @@
 //! Operator command-line library and entry points for `chronicle-lob-cli`
 //! (`docs/ARCHITECTURE.md` section 2.3).
 //!
-//! This crate powers the `chronicle-cli` executable and exposes its
-//! deterministic argument parser, subcommand routines ([`replay`],
-//! [`verify`], [`snapshot`], [`checkpoint`], [`inspect`], [`bench`](fn@bench), and
-//! [`write_completions`]), summary structures, [`SplitMix64`] workload
-//! generator, and [`run_cli`] entry point so embedded callers, tests, and
-//! `docs.rs` builds share one verified implementation.
+//! CLI usage and subcommands: [`replay`], [`replay_json`], [`verify`],
+//! [`repair`], [`snapshot`], [`checkpoint`], [`depth`], [`diff_snapshots`],
+//! [`inspect`], [`bench`](fn@bench), and [`write_completions`], summary
+//! structures, [`SplitMix64`] workload generator, and [`run_cli`] entry point
+//! so embedded callers, tests, and `docs.rs` builds share one verified
+//! implementation.
 //!
 //! Output ordering is fully determined by the input files and `--seed`
 //! (or `SIM_SEED`), and `#![forbid(unsafe_code)]` holds across the crate.
@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
@@ -36,8 +37,8 @@ use std::str::FromStr;
 use std::time::Instant;
 
 use chronicle_core::{
-    Book, BookConfig, CancelReason, EventBuffer, ExecutionEvent, OrderId, OrderType, ParticipantId,
-    Side, SnapshotState, StpPolicy,
+    Book, BookConfig, CancelReason, DepthLevel, EventBuffer, ExecutionEvent, OrderId, OrderInfo,
+    OrderType, ParticipantId, Side, SnapshotState, StpPolicy,
 };
 use chronicle_wal::{
     ScannedFrame, WalCommand, WalError, decode_snapshot, load_snapshot, recover_from_reader,
@@ -166,6 +167,57 @@ pub struct BenchLatencyStats {
     pub p99_9_ns: u64,
     /// 99.99th percentile per-command latency in nanoseconds.
     pub p99_99_ns: u64,
+}
+
+/// Summary returned by [`depth`] describing L2 top-of-book levels at a sequence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DepthSummary {
+    /// Book sequence reached (`next_seq.saturating_sub(1)`).
+    pub seq: u64,
+    /// Total resting live orders on the book at `seq`.
+    pub live_orders: u32,
+    /// Best bid price and total resting quantity at `seq`, if any.
+    pub best_bid: Option<(u64, u64)>,
+    /// Best ask price and total resting quantity at `seq`, if any.
+    pub best_ask: Option<(u64, u64)>,
+    /// Aggregated bid levels, best price first.
+    pub bids: Vec<DepthLevel>,
+    /// Aggregated ask levels, best price first.
+    pub asks: Vec<DepthLevel>,
+}
+
+/// Pair of differing [`OrderInfo`] states for one live `OrderId` across two snapshots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrderDiff {
+    /// Identifier of the order present on both sides with differing attributes.
+    pub order_id: OrderId,
+    /// Order state in the left snapshot.
+    pub left: OrderInfo,
+    /// Order state in the right snapshot.
+    pub right: OrderInfo,
+}
+
+/// Structural L3 comparison summary returned by [`diff_snapshots`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiffSummary {
+    /// `true` iff both snapshots share identical config, sequence, and live orders.
+    pub identical: bool,
+    /// Whether both snapshots carry equal [`BookConfig`] values.
+    pub config_equal: bool,
+    /// Covered sequence (`next_seq.saturating_sub(1)`) of the left snapshot.
+    pub left_seq: u64,
+    /// Covered sequence (`next_seq.saturating_sub(1)`) of the right snapshot.
+    pub right_seq: u64,
+    /// Number of resting live orders in the left snapshot.
+    pub left_live_orders: usize,
+    /// Number of resting live orders in the right snapshot.
+    pub right_live_orders: usize,
+    /// Live orders present only in the left snapshot, sorted by [`OrderId`].
+    pub only_in_left: Vec<OrderInfo>,
+    /// Live orders present only in the right snapshot, sorted by [`OrderId`].
+    pub only_in_right: Vec<OrderInfo>,
+    /// Live orders present in both snapshots whose owner, side, price, or qty differ.
+    pub changed_orders: Vec<OrderDiff>,
 }
 
 /// Summary returned by [`snapshot`] after writing an atomic snapshot file.
@@ -305,7 +357,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
             COMPREPLY=( $(compgen -W "cancel-incoming cancel-resting cancel-both" -- "${cur}") )
             return 0
             ;;
-        --seed|--ops|--max-orders|--grid-len|--tick-size|--grid-start-tick)
+        --seed|--ops|--at-seq|--levels|--max-orders|--grid-len|--tick-size|--grid-start-tick)
             return 0
             ;;
     esac
@@ -314,7 +366,7 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
     local i=1
     while [[ ${i} -lt ${COMP_CWORD} ]]; do
         case "${COMP_WORDS[i]}" in
-            replay|verify|repair|snapshot|checkpoint|inspect|bench|completions)
+            replay|verify|repair|snapshot|checkpoint|depth|diff|inspect|bench|completions)
                 subcmd="${COMP_WORDS[i]}"
                 break
                 ;;
@@ -330,20 +382,26 @@ const BASH_COMPLETIONS: &str = r#"_chronicle_cli() {
         if [[ "${cur}" == -* ]]; then
             COMPREPLY=( $(compgen -W "--seed --help -h --version -V" -- "${cur}") )
         else
-            COMPREPLY=( $(compgen -W "replay verify repair snapshot checkpoint inspect bench completions" -- "${cur}") )
+            COMPREPLY=( $(compgen -W "replay verify repair snapshot checkpoint depth diff inspect bench completions" -- "${cur}") )
         fi
         return 0
     fi
 
     case "${subcmd}" in
         replay|verify)
-            COMPREPLY=( $(compgen -W "--wal --snapshot --max-orders --grid-len --tick-size --grid-start-tick --default-stp --seed --help -h" -- "${cur}") )
+            COMPREPLY=( $(compgen -W "--wal --snapshot --max-orders --grid-len --tick-size --grid-start-tick --default-stp --json --seed --help -h" -- "${cur}") )
             ;;
         repair)
             COMPREPLY=( $(compgen -W "--wal --json --seed --help -h" -- "${cur}") )
             ;;
         snapshot|checkpoint)
-            COMPREPLY=( $(compgen -W "--wal --snapshot --out --max-orders --grid-len --tick-size --grid-start-tick --default-stp --seed --help -h" -- "${cur}") )
+            COMPREPLY=( $(compgen -W "--wal --snapshot --out --max-orders --grid-len --tick-size --grid-start-tick --default-stp --json --seed --help -h" -- "${cur}") )
+            ;;
+        depth)
+            COMPREPLY=( $(compgen -W "--wal --snapshot --at-seq --levels --max-orders --grid-len --tick-size --grid-start-tick --default-stp --json --seed --help -h" -- "${cur}") )
+            ;;
+        diff)
+            COMPREPLY=( $(compgen -f -W "--json --seed --help -h" -- "${cur}") )
             ;;
         inspect)
             COMPREPLY=( $(compgen -f -W "--json --seed --help -h" -- "${cur}") )
@@ -374,7 +432,7 @@ _chronicle_cli() {
         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
         '(-h --help)'{-h,--help}'[Print help]' \
         '(-V --version)'{-V,--version}'[Print version]' \
-        '1:subcommand:((replay\:"Apply a write-ahead log and print the event stream" verify\:"Report the sequence and checksum health of a log and snapshot pair" repair\:"Truncate any clean trailing torn crash bytes from a write-ahead log" snapshot\:"Write a snapshot from a write-ahead log and optional base snapshot" checkpoint\:"Write a verified snapshot and archive the log it covers" inspect\:"Inspect headers, sequence bounds, and command counts for a WAL or snapshot" bench\:"Run a seeded synthetic load against a fresh book" completions\:"Write shell completion scripts to standard output"))' \
+        '1:subcommand:((replay\:"Apply a write-ahead log and print the event stream" verify\:"Report the sequence and checksum health of a log and snapshot pair" repair\:"Truncate any clean trailing torn crash bytes from a write-ahead log" snapshot\:"Write a snapshot from a write-ahead log and optional base snapshot" checkpoint\:"Write a verified snapshot and archive the log it covers" depth\:"Print L2 bid and ask depth from a snapshot and optional WAL" diff\:"Compare two CSNP v1 snapshots structurally" inspect\:"Inspect headers, sequence bounds, and command counts for a WAL or snapshot" bench\:"Run a seeded synthetic load against a fresh book" completions\:"Write shell completion scripts to standard output"))' \
         '*::arg:->args'
 
     case "$state" in
@@ -389,6 +447,7 @@ _chronicle_cli() {
                         '--tick-size[Quote units per tick]:tick_size:' \
                         '--grid-start-tick[Tick value of the first grid level]:grid_start_tick:' \
                         '--default-stp[Default self-trade prevention policy]:policy:(cancel-incoming cancel-resting cancel-both)' \
+                        '--json[Emit JSON output]' \
                         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
                         '(-h --help)'{-h,--help}'[Print help]'
                     ;;
@@ -409,8 +468,32 @@ _chronicle_cli() {
                         '--tick-size[Quote units per tick]:tick_size:' \
                         '--grid-start-tick[Tick value of the first grid level]:grid_start_tick:' \
                         '--default-stp[Default self-trade prevention policy]:policy:(cancel-incoming cancel-resting cancel-both)' \
+                        '--json[Print the summary as JSON]' \
                         '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
                         '(-h --help)'{-h,--help}'[Print help]'
+                    ;;
+                depth)
+                    _arguments \
+                        '--wal[Optional write-ahead log file]:wal:_files' \
+                        '--snapshot[Snapshot file supplying the base book and its configuration]:snapshot:_files' \
+                        '--at-seq[Reconstruct depth up to sequence N]:seq:' \
+                        '--levels[Maximum price levels per side]:levels:' \
+                        '--max-orders[Arena capacity of the book]:max_orders:' \
+                        '--grid-len[Number of price ticks on the grid]:grid_len:' \
+                        '--tick-size[Quote units per tick]:tick_size:' \
+                        '--grid-start-tick[Tick value of the first grid level]:grid_start_tick:' \
+                        '--default-stp[Default self-trade prevention policy]:policy:(cancel-incoming cancel-resting cancel-both)' \
+                        '--json[Print the summary as JSON]' \
+                        '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
+                        '(-h --help)'{-h,--help}'[Print help]'
+                    ;;
+                diff)
+                    _arguments \
+                        '--json[Print the summary as JSON]' \
+                        '--seed[Seed for seeded work; honours SIM_SEED]:seed:' \
+                        '(-h --help)'{-h,--help}'[Print help]' \
+                        '1:left:_files' \
+                        '2:right:_files'
                     ;;
                 inspect)
                     _arguments \
@@ -441,7 +524,7 @@ _chronicle_cli() {
 _chronicle_cli "$@"
 "#;
 
-const FISH_COMPLETIONS: &str = r#"set -l __chronicle_subcommands replay verify repair snapshot checkpoint inspect bench completions
+const FISH_COMPLETIONS: &str = r#"set -l __chronicle_subcommands replay verify repair snapshot checkpoint depth diff inspect bench completions
 
 complete -c chronicle-cli -f
 complete -c chronicle-cli -l seed -r -d 'Seed for seeded work; honours SIM_SEED'
@@ -453,6 +536,8 @@ complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subco
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a repair -d 'Truncate any clean trailing torn crash bytes from a write-ahead log'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a snapshot -d 'Write a snapshot from a write-ahead log and optional base snapshot'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a checkpoint -d 'Write a verified snapshot and archive the log it covers'
+complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a depth -d 'Print L2 bid and ask depth from a snapshot and optional WAL'
+complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a diff -d 'Compare two CSNP v1 snapshots structurally'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a inspect -d 'Inspect headers, sequence bounds, and command counts for a WAL or snapshot'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a bench -d 'Run a seeded synthetic load against a fresh book'
 complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subcommands" -a completions -d 'Write shell completion scripts to standard output'
@@ -460,7 +545,7 @@ complete -c chronicle-cli -n "not __fish_seen_subcommand_from $__chronicle_subco
 complete -c chronicle-cli -n '__fish_seen_subcommand_from repair' -l wal -r -F -d 'Write-ahead log file'
 complete -c chronicle-cli -n '__fish_seen_subcommand_from repair' -l json -d 'Print the summary as JSON'
 
-for sub in replay verify snapshot checkpoint
+for sub in replay verify snapshot checkpoint depth
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l wal -r -F -d 'Write-ahead log file'
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l snapshot -r -F -d 'Snapshot file supplying the base book and its configuration'
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l max-orders -r -d 'Arena capacity of the book'
@@ -468,11 +553,18 @@ for sub in replay verify snapshot checkpoint
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l tick-size -r -d 'Quote units per tick'
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l grid-start-tick -r -d 'Tick value of the first grid level'
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l default-stp -r -a 'cancel-incoming cancel-resting cancel-both' -d 'Default self-trade prevention policy'
+    complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l json -d 'Emit JSON output'
 end
+
+complete -c chronicle-cli -n '__fish_seen_subcommand_from depth' -l at-seq -r -d 'Reconstruct depth up to sequence N'
+complete -c chronicle-cli -n '__fish_seen_subcommand_from depth' -l levels -r -d 'Maximum price levels per side'
 
 for sub in snapshot checkpoint
     complete -c chronicle-cli -n "__fish_seen_subcommand_from $sub" -l out -r -F -d 'Snapshot file to write'
 end
+
+complete -c chronicle-cli -n '__fish_seen_subcommand_from diff' -l json -d 'Print the summary as JSON'
+complete -c chronicle-cli -n '__fish_seen_subcommand_from diff' -F -d 'Snapshot file'
 
 complete -c chronicle-cli -n '__fish_seen_subcommand_from inspect' -l json -d 'Print the summary as JSON'
 complete -c chronicle-cli -n '__fish_seen_subcommand_from inspect' -F -d 'WAL or snapshot file'
@@ -503,7 +595,7 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         return
     }
 
-    $subcommands = @('replay', 'verify', 'repair', 'snapshot', 'checkpoint', 'inspect', 'bench', 'completions')
+    $subcommands = @('replay', 'verify', 'repair', 'snapshot', 'checkpoint', 'depth', 'diff', 'inspect', 'bench', 'completions')
     $subcmd = $null
     for ($i = 1; $i -lt $tokens.Count; $i++) {
         if ($subcommands -contains $tokens[$i] -and $tokens[$i] -ne $wordToComplete) {
@@ -520,11 +612,13 @@ const POWERSHELL_COMPLETIONS: &str = r#"Register-ArgumentCompleter -Native -Comm
         }
     } else {
         switch ($subcmd) {
-            'replay' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
-            'verify' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
+            'replay' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--json', '--seed', '--help', '-h') }
+            'verify' { @('--wal', '--snapshot', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--json', '--seed', '--help', '-h') }
             'repair' { @('--wal', '--json', '--seed', '--help', '-h') }
-            'snapshot' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
-            'checkpoint' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--seed', '--help', '-h') }
+            'snapshot' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--json', '--seed', '--help', '-h') }
+            'checkpoint' { @('--wal', '--snapshot', '--out', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--json', '--seed', '--help', '-h') }
+            'depth' { @('--wal', '--snapshot', '--at-seq', '--levels', '--max-orders', '--grid-len', '--tick-size', '--grid-start-tick', '--default-stp', '--json', '--seed', '--help', '-h') }
+            'diff' { @('--json', '--seed', '--help', '-h') }
             'inspect' { @('--json', '--seed', '--help', '-h') }
             'bench' { @('--ops', '--json', '--latency', '--seed', '--help', '-h') }
             'completions' {
@@ -564,16 +658,62 @@ pub fn write_completions<W: Write>(shell: Shell, out: &mut W) -> io::Result<()> 
     out.flush()
 }
 
+fn json_arg() -> Arg {
+    Arg::new("json")
+        .long("json")
+        .action(clap::ArgAction::SetTrue)
+        .help("Emit JSON output")
+}
+
 fn repair_subcommand() -> Command {
     Command::new("repair")
         .about("Truncate any clean trailing torn crash bytes from a write-ahead log")
         .arg(wal_arg())
+        .arg(json_arg())
+}
+
+fn depth_subcommand() -> Command {
+    Command::new("depth")
+        .about("Print L2 bid and ask depth from a snapshot and optional write-ahead log")
+        .arg(optional_wal_arg())
+        .arg(snapshot_arg())
         .arg(
-            Arg::new("json")
-                .long("json")
-                .action(clap::ArgAction::SetTrue)
-                .help("Print the summary as JSON"),
+            Arg::new("at-seq")
+                .long("at-seq")
+                .value_name("N")
+                .value_parser(clap::value_parser!(u64))
+                .help("Reconstruct depth up to sequence N"),
         )
+        .arg(
+            Arg::new("levels")
+                .long("levels")
+                .value_name("N")
+                .value_parser(clap::value_parser!(usize))
+                .default_value("10")
+                .help("Maximum price levels per side"),
+        )
+        .args(config_args())
+        .arg(json_arg())
+}
+
+fn diff_subcommand() -> Command {
+    Command::new("diff")
+        .about("Compare two CSNP v1 snapshot files structurally")
+        .arg(
+            Arg::new("left")
+                .value_name("LEFT")
+                .value_parser(clap::value_parser!(PathBuf))
+                .required(true)
+                .help("Left CSNP v1 snapshot file"),
+        )
+        .arg(
+            Arg::new("right")
+                .value_name("RIGHT")
+                .value_parser(clap::value_parser!(PathBuf))
+                .required(true)
+                .help("Right CSNP v1 snapshot file"),
+        )
+        .arg(json_arg())
 }
 
 fn bench_subcommand() -> Command {
@@ -626,14 +766,16 @@ pub fn parser() -> Command {
                 .about("Apply a write-ahead log and print the event stream")
                 .arg(wal_arg())
                 .arg(snapshot_arg())
-                .args(config_args()),
+                .args(config_args())
+                .arg(json_arg()),
         )
         .subcommand(
             Command::new("verify")
                 .about("Report the sequence and checksum health of a log and snapshot pair")
                 .arg(wal_arg())
                 .arg(snapshot_arg())
-                .args(config_args()),
+                .args(config_args())
+                .arg(json_arg()),
         )
         .subcommand(repair_subcommand())
         .subcommand(
@@ -642,7 +784,8 @@ pub fn parser() -> Command {
                 .arg(wal_arg())
                 .arg(snapshot_arg())
                 .arg(out_arg())
-                .args(config_args()),
+                .args(config_args())
+                .arg(json_arg()),
         )
         .subcommand(
             Command::new("checkpoint")
@@ -650,8 +793,11 @@ pub fn parser() -> Command {
                 .arg(wal_arg())
                 .arg(snapshot_arg())
                 .arg(out_arg())
-                .args(config_args()),
+                .args(config_args())
+                .arg(json_arg()),
         )
+        .subcommand(depth_subcommand())
+        .subcommand(diff_subcommand())
         .subcommand(
             Command::new("inspect")
                 .about("Inspect headers, sequence bounds, and command counts for a WAL or snapshot")
@@ -662,18 +808,7 @@ pub fn parser() -> Command {
                         .required(true)
                         .help("Write-ahead log (CWAL) or snapshot (CSNP) file"),
                 )
-                .arg(
-                    Arg::new("json")
-                        .long("json")
-                        .action(clap::ArgAction::SetTrue)
-                        .help("Print the summary as JSON"),
-                )
-                .arg(
-                    Arg::new("latency")
-                        .long("latency")
-                        .action(clap::ArgAction::SetTrue)
-                        .help("Measure per-operation latency percentiles (p50..p99.99)"),
-                ),
+                .arg(json_arg()),
         )
         .subcommand(bench_subcommand())
         .subcommand(
@@ -697,6 +832,14 @@ fn wal_arg() -> Arg {
         .value_parser(clap::value_parser!(PathBuf))
         .required(true)
         .help("Write-ahead log file")
+}
+
+fn optional_wal_arg() -> Arg {
+    Arg::new("wal")
+        .long("wal")
+        .value_name("PATH")
+        .value_parser(clap::value_parser!(PathBuf))
+        .help("Optional write-ahead log file")
 }
 
 fn snapshot_arg() -> Arg {
@@ -864,6 +1007,87 @@ pub fn write_event(out: &mut impl Write, event: &ExecutionEvent) -> io::Result<(
     }
 }
 
+/// Format one [`ExecutionEvent`] as a single compact NDJSON event line for
+/// `chronicle-cli replay --json`.
+///
+/// # Errors
+///
+/// Propagates any [`io::Error`] returned while writing to `out`.
+pub fn write_event_json(out: &mut impl Write, event: &ExecutionEvent) -> io::Result<()> {
+    let val = match event {
+        ExecutionEvent::Accepted { seq, order_id } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "accepted",
+            "order": order_id.0,
+        }),
+        ExecutionEvent::Trade {
+            seq,
+            maker_order_id,
+            taker_order_id,
+            price,
+            qty,
+        } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "trade",
+            "maker": maker_order_id.0,
+            "taker": taker_order_id.0,
+            "price": price,
+            "qty": qty,
+        }),
+        ExecutionEvent::Filled { seq, order_id } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "filled",
+            "order": order_id.0,
+        }),
+        ExecutionEvent::Cancelled {
+            seq,
+            order_id,
+            reason,
+        } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "cancelled",
+            "order": order_id.0,
+            "reason": reason_token(*reason),
+        }),
+        ExecutionEvent::Amended {
+            seq,
+            order_id,
+            price,
+            qty,
+        } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "amended",
+            "order": order_id.0,
+            "price": price,
+            "qty": qty,
+        }),
+        ExecutionEvent::Expired {
+            seq,
+            order_id,
+            remaining_qty,
+        } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "expired",
+            "order": order_id.0,
+            "remaining": remaining_qty,
+        }),
+        ExecutionEvent::SelfTradePrevented { seq, order_id } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "self-trade-prevented",
+            "order": order_id.0,
+        }),
+    };
+    serde_json::to_writer(&mut *out, &val).map_err(io::Error::other)?;
+    out.write_all(b"\n")
+}
+
 /// Streaming sequence continuity check shared by replay and verify:
 /// frames at or below `base_seq` are covered by the base snapshot,
 /// and the rest must step by exactly one from `base_seq + 1` using
@@ -935,24 +1159,12 @@ fn inputs(sub: &ArgMatches) -> Result<Inputs, String> {
     })
 }
 
-/// Stream `wal_path` through a book initialised from `base_snapshot` (or a
-/// fresh `config` book) and write `seed={seed}` followed by formatted execution
-/// events to `out`.
-///
-/// Broken pipes on `out` terminate the stream cleanly without reporting an
-/// error so downstream filters such as `head` exit with status `0`.
-///
-/// # Errors
-///
-/// Returns an error description if the book configuration or snapshot is
-/// invalid, `wal_path` cannot be opened, a WAL frame is corrupt or out of
-/// sequence, a command is rejected by the book, or writing to `out` fails with
-/// an error other than [`io::ErrorKind::BrokenPipe`].
-pub fn replay(
+fn replay_with_format(
     wal_path: &Path,
     config: BookConfig,
     base_snapshot: Option<SnapshotState>,
     seed: u64,
+    json: bool,
     out: &mut impl Write,
 ) -> Result<(), String> {
     let (mut book, base_seq) = match base_snapshot {
@@ -970,7 +1182,13 @@ pub fn replay(
         .map_err(|e| format!("cannot read log {}: {e}", wal_path.display()))?;
     // INV-DET-2: the seed banner prints at startup, before any
     // event line, buffered alongside the event stream.
-    if let Err(err) = writeln!(out, "seed={seed}") {
+    let banner_res = if json {
+        let header = serde_json::json!({ "type": "header", "seed": seed });
+        writeln!(out, "{header}")
+    } else {
+        writeln!(out, "seed={seed}")
+    };
+    if let Err(err) = banner_res {
         return if err.kind() == io::ErrorKind::BrokenPipe {
             Ok(())
         } else {
@@ -1002,7 +1220,12 @@ pub fn replay(
             }
         };
         for event in &storage[..written] {
-            write_event(out, event).map_err(|source| WalError::Io {
+            let write_res = if json {
+                write_event_json(out, event)
+            } else {
+                write_event(out, event)
+            };
+            write_res.map_err(|source| WalError::Io {
                 operation: "write replay output",
                 source,
             })?;
@@ -1024,21 +1247,72 @@ pub fn replay(
     }
 }
 
+/// Stream `wal_path` through a book initialised from `base_snapshot` (or a
+/// fresh `config` book) and write `seed={seed}` followed by formatted execution
+/// events to `out`.
+///
+/// Broken pipes on `out` terminate the stream cleanly without reporting an
+/// error so downstream filters such as `head` exit with status `0`.
+///
+/// # Errors
+///
+/// Returns an error description if the book configuration or snapshot is
+/// invalid, `wal_path` cannot be opened, a WAL frame is corrupt or out of
+/// sequence, a command is rejected by the book, or writing to `out` fails with
+/// an error other than [`io::ErrorKind::BrokenPipe`].
+pub fn replay(
+    wal_path: &Path,
+    config: BookConfig,
+    base_snapshot: Option<SnapshotState>,
+    seed: u64,
+    out: &mut impl Write,
+) -> Result<(), String> {
+    replay_with_format(wal_path, config, base_snapshot, seed, false, out)
+}
+
+/// Stream `wal_path` as newline-delimited JSON (`header` object followed by
+/// one `event` object per emitted execution event).
+///
+/// # Errors
+///
+/// Returns an error description under the same conditions as [`replay`].
+pub fn replay_json(
+    wal_path: &Path,
+    config: BookConfig,
+    base_snapshot: Option<SnapshotState>,
+    seed: u64,
+    out: &mut impl Write,
+) -> Result<(), String> {
+    replay_with_format(wal_path, config, base_snapshot, seed, true, out)
+}
+
 fn run_replay(sub: &ArgMatches) -> ExitCode {
     let seed = *sub.get_one::<u64>("seed").expect("seed has a default");
+    let json = sub.get_flag("json");
     let resolved = match inputs(sub) {
         Ok(inputs) => inputs,
         Err(message) => return fail(&message),
     };
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
-    match replay(
-        &resolved.wal_path,
-        resolved.config,
-        resolved.base_snapshot,
-        seed,
-        &mut out,
-    ) {
+    let res = if json {
+        replay_json(
+            &resolved.wal_path,
+            resolved.config,
+            resolved.base_snapshot,
+            seed,
+            &mut out,
+        )
+    } else {
+        replay(
+            &resolved.wal_path,
+            resolved.config,
+            resolved.base_snapshot,
+            seed,
+            &mut out,
+        )
+    };
+    match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => fail(&message),
     }
@@ -1170,6 +1444,7 @@ fn run_verify(sub: &ArgMatches) -> ExitCode {
     let wal_path = sub
         .get_one::<PathBuf>("wal")
         .expect("the parser requires --wal");
+    let json = sub.get_flag("json");
     let snapshot_path = sub.get_one::<PathBuf>("snapshot").map(PathBuf::as_path);
     let config = if snapshot_path.is_none() {
         Some(config_from_flags(sub))
@@ -1178,25 +1453,48 @@ fn run_verify(sub: &ArgMatches) -> ExitCode {
     };
     match verify(wal_path, snapshot_path, config) {
         Ok(summary) => {
-            if let (Some(seq), Some(live)) = (
-                summary.snapshot_last_included_seq,
-                summary.snapshot_live_orders,
-            ) {
-                println!("snapshot: ok last_included_seq={seq} live_orders={live}");
+            if json {
+                let value = serde_json::json!({
+                    "verdict": "ok",
+                    "frames": summary.frames,
+                    "discarded_trailing_bytes": summary.discarded_trailing_bytes,
+                    "last_seq": summary.last_seq,
+                    "snapshot_last_included_seq": summary.snapshot_last_included_seq,
+                    "snapshot_live_orders": summary.snapshot_live_orders,
+                });
+                println!("{value}");
+            } else {
+                if let (Some(seq), Some(live)) = (
+                    summary.snapshot_last_included_seq,
+                    summary.snapshot_live_orders,
+                ) {
+                    println!("snapshot: ok last_included_seq={seq} live_orders={live}");
+                }
+                println!(
+                    "wal: ok frames={} discarded={} last_seq={}",
+                    summary.frames, summary.discarded_trailing_bytes, summary.last_seq
+                );
+                println!("verdict: ok");
             }
-            println!(
-                "wal: ok frames={} discarded={} last_seq={}",
-                summary.frames, summary.discarded_trailing_bytes, summary.last_seq
-            );
-            println!("verdict: ok");
             ExitCode::SUCCESS
         }
         Err(VerifyError::Usage(message)) => fail(&message),
         Err(VerifyError::Corrupt { snapshot_ok, error }) => {
-            if let Some((seq, live)) = snapshot_ok {
-                println!("snapshot: ok last_included_seq={seq} live_orders={live}");
+            if json {
+                let value = serde_json::json!({
+                    "verdict": "corrupt",
+                    "error": error.to_string(),
+                    "snapshot_last_included_seq": snapshot_ok.map(|(seq, _)| seq),
+                    "snapshot_live_orders": snapshot_ok.map(|(_, live)| live),
+                });
+                println!("{value}");
+                ExitCode::from(1)
+            } else {
+                if let Some((seq, live)) = snapshot_ok {
+                    println!("snapshot: ok last_included_seq={seq} live_orders={live}");
+                }
+                corrupt(&error)
             }
-            corrupt(&error)
         }
     }
 }
@@ -1226,6 +1524,7 @@ pub fn snapshot(
 }
 
 fn run_snapshot(sub: &ArgMatches) -> ExitCode {
+    let json = sub.get_flag("json");
     let resolved = match inputs(sub) {
         Ok(inputs) => inputs,
         Err(message) => return fail(&message),
@@ -1240,10 +1539,20 @@ fn run_snapshot(sub: &ArgMatches) -> ExitCode {
         resolved.base_snapshot,
     ) {
         Ok(summary) => {
-            println!(
-                "snapshot: written last_included_seq={} live_orders={}",
-                summary.last_included_seq, summary.live_orders
-            );
+            if json {
+                let value = serde_json::json!({
+                    "verdict": "ok",
+                    "out": out_path.display().to_string(),
+                    "last_included_seq": summary.last_included_seq,
+                    "live_orders": summary.live_orders,
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "snapshot: written last_included_seq={} live_orders={}",
+                    summary.last_included_seq, summary.live_orders
+                );
+            }
             ExitCode::SUCCESS
         }
         Err(message) => fail(&message),
@@ -1318,6 +1627,7 @@ fn run_checkpoint(sub: &ArgMatches) -> ExitCode {
     // in memory before opening the WAL or writing `--out`, so `--snapshot
     // foo.snap --out foo.snap` updates in place safely through
     // `save_snapshot`'s atomic `.tmp` write, fsync, and rename.
+    let json = sub.get_flag("json");
     let resolved = match inputs(sub) {
         Ok(inputs) => inputs,
         Err(message) => return fail(&message),
@@ -1332,13 +1642,425 @@ fn run_checkpoint(sub: &ArgMatches) -> ExitCode {
         resolved.base_snapshot,
     ) {
         Ok(summary) => {
-            println!(
-                "checkpoint: written last_included_seq={} live_orders={} archived_log={}",
-                summary.last_included_seq,
-                summary.live_orders,
-                summary.archived_log.display()
-            );
+            if json {
+                let value = serde_json::json!({
+                    "verdict": "ok",
+                    "out": out_path.display().to_string(),
+                    "last_included_seq": summary.last_included_seq,
+                    "live_orders": summary.live_orders,
+                    "archived_log": summary.archived_log.display().to_string(),
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "checkpoint: written last_included_seq={} live_orders={} archived_log={}",
+                    summary.last_included_seq,
+                    summary.live_orders,
+                    summary.archived_log.display()
+                );
+            }
             ExitCode::SUCCESS
+        }
+        Err(message) => fail(&message),
+    }
+}
+
+/// Reconstruct L2 bid and ask depth up to `max_levels` from an optional WAL
+/// and optional base snapshot, optionally stopping after sequence `at_seq`.
+///
+/// Either `wal_path` or `base_snapshot` must be supplied.
+///
+/// # Errors
+///
+/// Returns an error description if inputs are missing or invalid, a WAL frame is
+/// corrupt or rejected, or `at_seq` falls outside the recoverable range.
+pub fn depth(
+    wal_path: Option<&Path>,
+    config: BookConfig,
+    base_snapshot: Option<SnapshotState>,
+    at_seq: Option<u64>,
+    max_levels: usize,
+) -> Result<DepthSummary, String> {
+    if wal_path.is_none() && base_snapshot.is_none() {
+        return Err("either --wal or --snapshot must be supplied".to_string());
+    }
+    let (mut book, base_seq) = match base_snapshot {
+        Some(state) => {
+            let base_seq = state
+                .next_seq
+                .checked_sub(1)
+                .ok_or_else(|| "snapshot next_seq must be at least 1".to_string())?;
+            let book = Book::from_snapshot_state(state).map_err(|e| e.to_string())?;
+            (book, base_seq)
+        }
+        None => (Book::new(config).map_err(|e| e.to_string())?, 0),
+    };
+    let Some(path) = wal_path else {
+        if let Some(target) = at_seq
+            && target != base_seq
+        {
+            return Err(format!(
+                "snapshot sits at seq {base_seq}; --at-seq {target} requires --wal"
+            ));
+        }
+        return Ok(collect_depth_summary(&book, base_seq, max_levels));
+    };
+    if let Some(target) = at_seq
+        && target < base_seq
+    {
+        return Err(format!(
+            "--at-seq {target} precedes base snapshot last_included_seq {base_seq}"
+        ));
+    }
+    let file =
+        fs::File::open(path).map_err(|e| format!("cannot read log {}: {e}", path.display()))?;
+    let mut storage: Vec<ExecutionEvent> = Vec::with_capacity(2 * config.max_orders as usize + 2);
+    let mut seq_check = SequenceChecker::new(base_seq);
+    let mut frame_rejection: Option<String> = None;
+    let mut reached_seq = base_seq;
+    let scan_res = scan_reader_with(file, |frame| {
+        seq_check.check(&frame)?;
+        if frame.seq <= base_seq {
+            return Ok(());
+        }
+        if at_seq.is_some_and(|target| frame.seq > target) {
+            return Ok(());
+        }
+        let mut events = EventBuffer::new(&mut storage);
+        if let Err(source) = frame.command.apply(&mut book, &mut events) {
+            frame_rejection = Some(format!(
+                "frame at offset {} (seq {}) rejected: {source}",
+                frame.offset, frame.seq
+            ));
+            return Err(WalError::Book {
+                seq: Some(frame.seq),
+                source,
+            });
+        }
+        storage.clear();
+        reached_seq = frame.seq;
+        Ok(())
+    });
+    if let Err(err) = scan_res {
+        return Err(frame_rejection.unwrap_or_else(|| err.to_string()));
+    }
+    if let Some(target) = at_seq
+        && reached_seq < target
+    {
+        return Err(format!(
+            "--at-seq {target} exceeds log last_seq {reached_seq}"
+        ));
+    }
+    Ok(collect_depth_summary(&book, reached_seq, max_levels))
+}
+
+fn collect_depth_summary(book: &Book, seq: u64, max_levels: usize) -> DepthSummary {
+    let template = DepthLevel {
+        price: 0,
+        total_qty: 0,
+        order_count: 0,
+    };
+    let mut bids = vec![template; max_levels];
+    let bid_count = book.depth(Side::Bid, max_levels, &mut bids);
+    bids.truncate(bid_count);
+    let mut asks = vec![template; max_levels];
+    let ask_count = book.depth(Side::Ask, max_levels, &mut asks);
+    asks.truncate(ask_count);
+    DepthSummary {
+        seq,
+        live_orders: book.live_order_count(),
+        best_bid: book.best_bid(),
+        best_ask: book.best_ask(),
+        bids,
+        asks,
+    }
+}
+
+fn depth_level_json(level: DepthLevel) -> serde_json::Value {
+    serde_json::json!({
+        "price": level.price,
+        "qty": level.total_qty,
+        "orders": level.order_count,
+    })
+}
+
+fn best_side_json(best: Option<(u64, u64)>) -> serde_json::Value {
+    best.map_or(
+        serde_json::Value::Null,
+        |(price, qty)| serde_json::json!({ "price": price, "qty": qty }),
+    )
+}
+
+fn best_side_token(best: Option<(u64, u64)>) -> String {
+    best.map_or_else(
+        || "none".to_string(),
+        |(price, qty)| format!("{price}@{qty}"),
+    )
+}
+
+fn run_depth(sub: &ArgMatches) -> ExitCode {
+    let json = sub.get_flag("json");
+    let at_seq = sub.get_one::<u64>("at-seq").copied();
+    let max_levels = *sub.get_one::<usize>("levels").unwrap_or(&10);
+    let wal_path = sub.get_one::<PathBuf>("wal").map(PathBuf::as_path);
+    let snap_path = sub.get_one::<PathBuf>("snapshot").map(PathBuf::as_path);
+    if wal_path.is_none() && snap_path.is_none() {
+        return fail("either --wal or --snapshot must be supplied");
+    }
+    let (config, base_snapshot) = match snap_path {
+        Some(path) => {
+            let bytes = match fs::read(path) {
+                Ok(b) => b,
+                Err(e) => return fail(&format!("cannot read snapshot {}: {e}", path.display())),
+            };
+            let config = match snapshot_config(&bytes) {
+                Ok(c) => c,
+                Err(e) => return fail(&e.to_string()),
+            };
+            let state = match decode_snapshot(&bytes, &config) {
+                Ok(s) => s,
+                Err(e) => return fail(&e.to_string()),
+            };
+            (config, Some(state))
+        }
+        None => (config_from_flags(sub), None),
+    };
+    match depth(wal_path, config, base_snapshot, at_seq, max_levels) {
+        Ok(summary) => {
+            if json {
+                let bids: Vec<serde_json::Value> =
+                    summary.bids.iter().copied().map(depth_level_json).collect();
+                let asks: Vec<serde_json::Value> =
+                    summary.asks.iter().copied().map(depth_level_json).collect();
+                let value = serde_json::json!({
+                    "verdict": "ok",
+                    "seq": summary.seq,
+                    "live_orders": summary.live_orders,
+                    "best_bid": best_side_json(summary.best_bid),
+                    "best_ask": best_side_json(summary.best_ask),
+                    "bids": bids,
+                    "asks": asks,
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "book: seq={} live_orders={} best_bid={} best_ask={}",
+                    summary.seq,
+                    summary.live_orders,
+                    best_side_token(summary.best_bid),
+                    best_side_token(summary.best_ask),
+                );
+                for lvl in &summary.bids {
+                    println!(
+                        "bid price={} qty={} orders={}",
+                        lvl.price, lvl.total_qty, lvl.order_count
+                    );
+                }
+                for lvl in &summary.asks {
+                    println!(
+                        "ask price={} qty={} orders={}",
+                        lvl.price, lvl.total_qty, lvl.order_count
+                    );
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(message) => fail(&message),
+    }
+}
+
+const fn side_token(side: Side) -> &'static str {
+    match side {
+        Side::Bid => "bid",
+        Side::Ask => "ask",
+    }
+}
+
+fn load_snapshot_for_diff(
+    path: &Path,
+) -> Result<(BookConfig, u64, BTreeMap<u64, OrderInfo>), String> {
+    let bytes =
+        fs::read(path).map_err(|e| format!("cannot read snapshot {}: {e}", path.display()))?;
+    let config = snapshot_config(&bytes).map_err(|e| e.to_string())?;
+    let state = decode_snapshot(&bytes, &config).map_err(|e| e.to_string())?;
+    let covered_seq = state.next_seq.saturating_sub(1);
+    let map = state
+        .live_orders
+        .iter()
+        .map(|o| {
+            (
+                o.order_id.0,
+                OrderInfo {
+                    order_id: o.order_id,
+                    participant: o.participant,
+                    side: o.side,
+                    price: config.grid_start_tick + u64::from(o.price_idx) * config.tick_size,
+                    qty: o.qty,
+                },
+            )
+        })
+        .collect();
+    let _book = Book::from_snapshot_state(state).map_err(|e| e.to_string())?;
+    Ok((config, covered_seq, map))
+}
+
+fn order_info_json(info: OrderInfo) -> serde_json::Value {
+    serde_json::json!({
+        "order_id": info.order_id.0,
+        "participant": info.participant.0,
+        "side": side_token(info.side),
+        "price": info.price,
+        "qty": info.qty,
+    })
+}
+
+/// Structurally compare two validated `CSNP` v1 snapshot files by config,
+/// covered sequence, and sorted live resting orders.
+///
+/// # Errors
+///
+/// Returns an error description if either file cannot be read, fails CRC32C or
+/// header validation, or fails internal book invariant validation.
+pub fn diff_snapshots(left_path: &Path, right_path: &Path) -> Result<DiffSummary, String> {
+    let (left_cfg, left_seq, left_map) = load_snapshot_for_diff(left_path)?;
+    let (right_cfg, right_seq, right_map) = load_snapshot_for_diff(right_path)?;
+    let config_equal = left_cfg == right_cfg;
+    let mut only_in_left = Vec::new();
+    let mut only_in_right = Vec::new();
+    let mut changed_orders = Vec::new();
+    for (&id, &left_info) in &left_map {
+        match right_map.get(&id) {
+            None => only_in_left.push(left_info),
+            Some(&right_info) if right_info != left_info => {
+                changed_orders.push(OrderDiff {
+                    order_id: OrderId(id),
+                    left: left_info,
+                    right: right_info,
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    for (&id, &right_info) in &right_map {
+        if !left_map.contains_key(&id) {
+            only_in_right.push(right_info);
+        }
+    }
+    let identical = config_equal
+        && left_seq == right_seq
+        && only_in_left.is_empty()
+        && only_in_right.is_empty()
+        && changed_orders.is_empty();
+    Ok(DiffSummary {
+        identical,
+        config_equal,
+        left_seq,
+        right_seq,
+        left_live_orders: left_map.len(),
+        right_live_orders: right_map.len(),
+        only_in_left,
+        only_in_right,
+        changed_orders,
+    })
+}
+
+fn run_diff(sub: &ArgMatches) -> ExitCode {
+    let left = sub
+        .get_one::<PathBuf>("left")
+        .expect("the parser requires LEFT");
+    let right = sub
+        .get_one::<PathBuf>("right")
+        .expect("the parser requires RIGHT");
+    let json = sub.get_flag("json");
+    match diff_snapshots(left, right) {
+        Ok(summary) => {
+            if json {
+                let only_left: Vec<serde_json::Value> = summary
+                    .only_in_left
+                    .iter()
+                    .copied()
+                    .map(order_info_json)
+                    .collect();
+                let only_right: Vec<serde_json::Value> = summary
+                    .only_in_right
+                    .iter()
+                    .copied()
+                    .map(order_info_json)
+                    .collect();
+                let changed: Vec<serde_json::Value> = summary
+                    .changed_orders
+                    .iter()
+                    .map(|d| {
+                        serde_json::json!({
+                            "order_id": d.order_id.0,
+                            "left": order_info_json(d.left),
+                            "right": order_info_json(d.right),
+                        })
+                    })
+                    .collect();
+                let value = serde_json::json!({
+                    "verdict": if summary.identical { "identical" } else { "different" },
+                    "identical": summary.identical,
+                    "config_equal": summary.config_equal,
+                    "left_seq": summary.left_seq,
+                    "right_seq": summary.right_seq,
+                    "left_live_orders": summary.left_live_orders,
+                    "right_live_orders": summary.right_live_orders,
+                    "only_in_left": only_left,
+                    "only_in_right": only_right,
+                    "changed_orders": changed,
+                });
+                println!("{value}");
+            } else {
+                println!(
+                    "diff: config_equal={} left_seq={} right_seq={} left_live={} right_live={} only_left={} only_right={} changed={}",
+                    summary.config_equal,
+                    summary.left_seq,
+                    summary.right_seq,
+                    summary.left_live_orders,
+                    summary.right_live_orders,
+                    summary.only_in_left.len(),
+                    summary.only_in_right.len(),
+                    summary.changed_orders.len(),
+                );
+                for o in &summary.only_in_left {
+                    println!(
+                        "only-left order={} side={} price={} qty={}",
+                        o.order_id.0,
+                        side_token(o.side),
+                        o.price,
+                        o.qty
+                    );
+                }
+                for o in &summary.only_in_right {
+                    println!(
+                        "only-right order={} side={} price={} qty={}",
+                        o.order_id.0,
+                        side_token(o.side),
+                        o.price,
+                        o.qty
+                    );
+                }
+                for d in &summary.changed_orders {
+                    println!(
+                        "changed order={} left={}@{} right={}@{}",
+                        d.order_id.0, d.left.qty, d.left.price, d.right.qty, d.right.price
+                    );
+                }
+                println!(
+                    "verdict: {}",
+                    if summary.identical {
+                        "identical"
+                    } else {
+                        "different"
+                    }
+                );
+            }
+            if summary.identical {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
         }
         Err(message) => fail(&message),
     }
@@ -1815,6 +2537,8 @@ where
         Some(("repair", sub)) => run_repair(sub),
         Some(("snapshot", sub)) => run_snapshot(sub),
         Some(("checkpoint", sub)) => run_checkpoint(sub),
+        Some(("depth", sub)) => run_depth(sub),
+        Some(("diff", sub)) => run_diff(sub),
         Some(("inspect", sub)) => run_inspect(sub),
         Some(("bench", sub)) => run_bench(sub),
         Some(("completions", sub)) => run_completions(sub),

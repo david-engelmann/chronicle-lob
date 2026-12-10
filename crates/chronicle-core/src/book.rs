@@ -1077,7 +1077,152 @@ impl Book {
                 events,
             );
         }
-        // ---- Preflight (no mutation) ----
+
+        // Fast path 1: non-crossing Limit / Ioc / Fok orders skip sweep simulation.
+        if self
+            .best_opposite_idx(side)
+            .is_none_or(|best| !crosses(side, price_idx, best))
+        {
+            return self.execute_add_non_crossing(
+                order_id,
+                participant,
+                side,
+                order_type,
+                price_idx,
+                qty,
+                events,
+            );
+        }
+
+        // Fast path 2: when guaranteed capacity, level headroom, and event
+        // headroom exist up front, execute the crossing sweep in a single pass.
+        let max_events = usize::try_from(self.live_order_count())
+            .ok()
+            .and_then(|live| live.checked_mul(2))
+            .and_then(|ev| ev.checked_add(1));
+        let safe_single_pass = order_type != OrderType::Fok
+            && max_events.is_some_and(|bound| events.remaining() >= bound)
+            && (order_type == OrderType::Ioc
+                || (self.arena.free_count() > 0
+                    && self.levels.qty[price_idx as usize]
+                        .checked_add(qty)
+                        .is_some()));
+        if safe_single_pass {
+            let seq = self.take_seq()?;
+            let written_before = events.written().len();
+            let (remaining, stp_stopped) = self.execute_sweep(
+                order_id,
+                participant,
+                side,
+                price_idx,
+                qty,
+                stp,
+                seq,
+                events,
+            );
+            self.emit_add_terminal(
+                order_id,
+                participant,
+                side,
+                price_idx,
+                remaining,
+                stp_stopped,
+                order_type,
+                seq,
+                events,
+            );
+            return Ok(events.written().len() - written_before);
+        }
+
+        // ---- Preflight fallback for Fok, tight buffers, full arena, or overflow bounds ----
+        self.execute_add_preflighted(
+            order_id,
+            participant,
+            side,
+            order_type,
+            price_idx,
+            qty,
+            stp,
+            events,
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "internal fast path mirroring add_order parameters"
+    )]
+    fn execute_add_non_crossing(
+        &mut self,
+        order_id: OrderId,
+        participant: ParticipantId,
+        side: Side,
+        order_type: OrderType,
+        price_idx: u32,
+        qty: u64,
+        events: &mut EventBuffer<'_>,
+    ) -> Result<usize, BookError> {
+        if order_type == OrderType::Fok {
+            return Err(BookError::FokInsufficientLiquidity {
+                requested: qty,
+                available: 0,
+            });
+        }
+        if events.remaining() < 1 {
+            return Err(BookError::EventBufferFull {
+                needed: 1,
+                available: events.remaining(),
+            });
+        }
+        match order_type {
+            OrderType::Limit => {
+                if self.arena.free_count() == 0 {
+                    return Err(BookError::CapacityFull {
+                        max_orders: self.config.max_orders,
+                    });
+                }
+                if self.levels.qty[price_idx as usize]
+                    .checked_add(qty)
+                    .is_none()
+                {
+                    return Err(BookError::ArithmeticOverflow {
+                        what: "price level quantity",
+                    });
+                }
+                let seq = self.take_seq()?;
+                self.rest_order(order_id, participant, side, price_idx, qty);
+                events.emit(ExecutionEvent::Accepted { seq, order_id });
+                Ok(1)
+            }
+            OrderType::Ioc => {
+                let seq = self.take_seq()?;
+                events.emit(ExecutionEvent::Expired {
+                    seq,
+                    order_id,
+                    remaining_qty: qty,
+                });
+                Ok(1)
+            }
+            OrderType::Fok | OrderType::PostOnly => {
+                unreachable!("Fok and PostOnly already handled before matching")
+            }
+        }
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "internal preflight fallback mirroring add_order parameters"
+    )]
+    fn execute_add_preflighted(
+        &mut self,
+        order_id: OrderId,
+        participant: ParticipantId,
+        side: Side,
+        order_type: OrderType,
+        price_idx: u32,
+        qty: u64,
+        stp: StpPolicy,
+        events: &mut EventBuffer<'_>,
+    ) -> Result<usize, BookError> {
         let plan = self.plan_sweep(side, price_idx, qty, participant, stp);
         if order_type == OrderType::Fok && plan.remaining > 0 {
             return Err(BookError::FokInsufficientLiquidity {
@@ -1130,6 +1275,36 @@ impl Book {
             "execution diverged from the preflight plan"
         );
         debug_assert_eq!(stp_stopped, plan.stp_stopped);
+        self.emit_add_terminal(
+            order_id,
+            participant,
+            side,
+            price_idx,
+            remaining,
+            stp_stopped,
+            order_type,
+            seq,
+            events,
+        );
+        Ok(events.written().len() - written_before)
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "internal helper shared by fast-path and preflighted add execution"
+    )]
+    fn emit_add_terminal(
+        &mut self,
+        order_id: OrderId,
+        participant: ParticipantId,
+        side: Side,
+        price_idx: u32,
+        remaining: u64,
+        stp_stopped: bool,
+        order_type: OrderType,
+        seq: u64,
+        events: &mut EventBuffer<'_>,
+    ) {
         if remaining == 0 {
             events.emit(ExecutionEvent::Filled { seq, order_id });
         } else if stp_stopped {
@@ -1152,7 +1327,6 @@ impl Book {
                 }
             }
         }
-        Ok(events.written().len() - written_before)
     }
 
     /// Run the sweep the preflight plan proved out, emitting sweep

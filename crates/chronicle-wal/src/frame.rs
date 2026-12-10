@@ -179,19 +179,27 @@ impl WalCommand {
 /// # Ok::<(), chronicle_wal::WalError>(())
 /// ```
 pub fn encode_frame(command: &WalCommand, seq: u64, out: &mut Vec<u8>) {
-    let frame_len = HEADER_LEN + command.payload_len();
     out.clear();
-    out.resize(frame_len, 0);
-    out[0..4].copy_from_slice(&MAGIC);
-    out[4..6].copy_from_slice(&VERSION.to_le_bytes());
-    out[6..8].copy_from_slice(&32u16.to_le_bytes());
-    out[8..16].copy_from_slice(&seq.to_le_bytes());
+    encode_frame_append(command, seq, out);
+}
+
+/// Encode `command` at `seq` and append the resulting frame to `out`
+/// without clearing any previously buffered frames.
+pub fn encode_frame_append(command: &WalCommand, seq: u64, out: &mut Vec<u8>) {
+    let start = out.len();
+    let frame_len = HEADER_LEN + command.payload_len();
+    out.resize(start + frame_len, 0);
+    let buf = &mut out[start..start + frame_len];
+    buf[0..4].copy_from_slice(&MAGIC);
+    buf[4..6].copy_from_slice(&VERSION.to_le_bytes());
+    buf[6..8].copy_from_slice(&32u16.to_le_bytes());
+    buf[8..16].copy_from_slice(&seq.to_le_bytes());
     let payload_len = u32::try_from(command.payload_len()).unwrap_or(0);
-    out[16..20].copy_from_slice(&payload_len.to_le_bytes());
-    out[20] = command.kind();
+    buf[16..20].copy_from_slice(&payload_len.to_le_bytes());
+    buf[20] = command.kind();
     // Bytes 21..28 (flags, reserved, reserved2) stay zero from the
     // resize; the checksum overwrites bytes 28..32 below.
-    let payload = &mut out[HEADER_LEN..frame_len];
+    let payload = &mut buf[HEADER_LEN..frame_len];
     match *command {
         WalCommand::Add {
             order_id,
@@ -226,8 +234,8 @@ pub fn encode_frame(command: &WalCommand, seq: u64, out: &mut Vec<u8>) {
             payload[16..24].copy_from_slice(&new_qty.to_le_bytes());
         }
     }
-    let crc = frame_crc(&out[0..28], &out[HEADER_LEN..frame_len]);
-    out[28..32].copy_from_slice(&crc.to_le_bytes());
+    let crc = frame_crc(&buf[0..28], &buf[HEADER_LEN..frame_len]);
+    buf[28..32].copy_from_slice(&crc.to_le_bytes());
 }
 
 /// The outcome of decoding at one position in a log.

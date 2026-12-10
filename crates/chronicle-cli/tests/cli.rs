@@ -925,6 +925,8 @@ fn completions_supports_all_shells_and_covers_parser_surface() {
             "repair",
             "snapshot",
             "checkpoint",
+            "depth",
+            "diff",
             "inspect",
             "bench",
             "completions"
@@ -1131,4 +1133,240 @@ fn bench_latency_emits_percentiles_while_default_stays_deterministic() {
     assert!(lat_val.get("p99_ns").is_some());
     assert!(lat_val.get("p99_9_ns").is_some());
     assert!(lat_val.get("p99_99_ns").is_some());
+}
+
+#[test]
+fn json_flags_work_across_verify_replay_snapshot_and_checkpoint() {
+    let session = build_session("json_all");
+    let wal = session.wal.to_str().expect("utf-8");
+
+    // verify --json (healthy)
+    let mut v_args = vec!["verify", "--wal", wal, "--json"];
+    v_args.extend(CONFIG_FLAGS);
+    let v_ok = run_cli(&v_args);
+    assert_eq!(v_ok.status.code(), Some(0));
+    let v_val: serde_json::Value = serde_json::from_slice(&v_ok.stdout).expect("verify json");
+    assert_eq!(v_val["verdict"], "ok");
+    assert_eq!(v_val["last_seq"], session.final_state.next_seq - 1);
+
+    // verify --json (corrupt exit 1)
+    let mut bad_wal = fs::read(&session.wal).expect("read wal");
+    bad_wal[35] ^= 0x01;
+    let bad_path = session.dir.join("bad.wal");
+    fs::write(&bad_path, &bad_wal).expect("write bad");
+    let mut v_bad_args = vec!["verify", "--wal", bad_path.to_str().unwrap(), "--json"];
+    v_bad_args.extend(CONFIG_FLAGS);
+    let v_bad = run_cli(&v_bad_args);
+    assert_eq!(v_bad.status.code(), Some(1));
+    let v_bad_val: serde_json::Value =
+        serde_json::from_slice(&v_bad.stdout).expect("verify bad json");
+    assert_eq!(v_bad_val["verdict"], "corrupt");
+
+    // replay --json (NDJSON stream)
+    let mut r_args = vec!["replay", "--wal", wal, "--seed", "77", "--json"];
+    r_args.extend(CONFIG_FLAGS);
+    let r_out = run_cli(&r_args);
+    assert_eq!(r_out.status.code(), Some(0));
+    let lines: Vec<serde_json::Value> = stdout_of(&r_out)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("ndjson line"))
+        .collect();
+    assert_eq!(lines[0]["type"], "header");
+    assert_eq!(lines[0]["seed"], 77);
+    assert_eq!(lines.len() - 1, session.lines.len());
+    assert_eq!(lines[1]["type"], "event");
+
+    // snapshot --json
+    let snap2 = session.dir.join("snap2.csnp");
+    let mut s_args = vec![
+        "snapshot",
+        "--wal",
+        wal,
+        "--out",
+        snap2.to_str().unwrap(),
+        "--json",
+    ];
+    s_args.extend(CONFIG_FLAGS);
+    let s_out = run_cli(&s_args);
+    assert_eq!(s_out.status.code(), Some(0));
+    let s_val: serde_json::Value = serde_json::from_slice(&s_out.stdout).expect("snapshot json");
+    assert_eq!(s_val["verdict"], "ok");
+    assert!(s_val["last_included_seq"].as_u64().unwrap() > 0);
+
+    // checkpoint --json
+    let wal_cp = session.dir.join("cp.wal");
+    fs::copy(&session.wal, &wal_cp).expect("copy wal");
+    let snap3 = session.dir.join("snap3.csnp");
+    let mut c_args = vec![
+        "checkpoint",
+        "--wal",
+        wal_cp.to_str().unwrap(),
+        "--out",
+        snap3.to_str().unwrap(),
+        "--json",
+    ];
+    c_args.extend(CONFIG_FLAGS);
+    let c_out = run_cli(&c_args);
+    assert_eq!(c_out.status.code(), Some(0));
+    let c_val: serde_json::Value = serde_json::from_slice(&c_out.stdout).expect("checkpoint json");
+    assert_eq!(c_val["verdict"], "ok");
+    assert!(!wal_cp.exists(), "checkpoint archives wal");
+
+    // inspect rejects --latency (stray flag removed)
+    let stray = run_cli(&["inspect", wal, "--latency"]);
+    assert_eq!(stray.status.code(), Some(2));
+
+    let _ = fs::remove_dir_all(&session.dir);
+}
+
+fn setup_depth_diff_dir(dir: &std::path::Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+    let wal_path = dir.join("book.wal");
+    let snap_mid = dir.join("mid.csnp");
+    let snap_end = dir.join("end.csnp");
+    let snap_end_copy = dir.join("end_copy.csnp");
+
+    let cmds = [
+        WalCommand::Add {
+            order_id: OrderId(1),
+            participant: ParticipantId(10),
+            side: Side::Bid,
+            order_type: OrderType::Limit,
+            stp: None,
+            price: 100,
+            qty: 5,
+        },
+        WalCommand::Add {
+            order_id: OrderId(2),
+            participant: ParticipantId(11),
+            side: Side::Bid,
+            order_type: OrderType::Limit,
+            stp: None,
+            price: 99,
+            qty: 8,
+        },
+        WalCommand::Add {
+            order_id: OrderId(3),
+            participant: ParticipantId(12),
+            side: Side::Ask,
+            order_type: OrderType::Limit,
+            stp: None,
+            price: 102,
+            qty: 4,
+        },
+        WalCommand::Amend {
+            order_id: OrderId(1),
+            new_price: 100,
+            new_qty: 9,
+        },
+    ];
+    let mut w = WalWriter::open(&wal_path, SyncPolicy::Always).expect("open wal");
+    let mut book = Book::new(config()).unwrap();
+    let mut s = Vec::with_capacity(16);
+    for (i, cmd) in cmds.iter().enumerate() {
+        w.append(cmd, (i + 1) as u64).expect("append");
+        let mut ev = EventBuffer::new(&mut s);
+        cmd.apply(&mut book, &mut ev).unwrap();
+        s.clear();
+        if i == 2 {
+            save_snapshot(&snap_mid, &book.capture_snapshot_state()).unwrap();
+        }
+    }
+    let mut s_end_args = vec![
+        "snapshot",
+        "--wal",
+        wal_path.to_str().unwrap(),
+        "--out",
+        snap_end.to_str().unwrap(),
+    ];
+    s_end_args.extend(CONFIG_FLAGS);
+    assert_eq!(run_cli(&s_end_args).status.code(), Some(0));
+    fs::copy(&snap_end, &snap_end_copy).unwrap();
+    (wal_path, snap_mid, snap_end, snap_end_copy)
+}
+
+#[test]
+fn depth_and_diff_commands_work_and_enforce_exit_codes() {
+    let dir = std::env::temp_dir().join(format!("chronicle-depth-diff-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("mkdir");
+    let (wal_path, snap_mid, snap_end, snap_end_copy) = setup_depth_diff_dir(&dir);
+
+    // depth --at-seq 2 (only orders 1@100 qty=5, 2@99 qty=8; ask empty)
+    let mut d_mid_args = vec![
+        "depth",
+        "--wal",
+        wal_path.to_str().unwrap(),
+        "--at-seq",
+        "2",
+        "--levels",
+        "5",
+        "--json",
+    ];
+    d_mid_args.extend(CONFIG_FLAGS);
+    let d_mid = run_cli(&d_mid_args);
+    assert_eq!(d_mid.status.code(), Some(0));
+    let d_mid_val: serde_json::Value =
+        serde_json::from_slice(&d_mid.stdout).expect("depth mid json");
+    assert_eq!(d_mid_val["seq"], 2);
+    assert_eq!(d_mid_val["live_orders"], 2);
+    assert_eq!(d_mid_val["best_bid"]["price"], 100);
+    assert_eq!(d_mid_val["best_bid"]["qty"], 5);
+    assert!(d_mid_val["best_ask"].is_null());
+
+    // standalone snapshot depth
+    let d_snap = run_cli(&["depth", "--snapshot", snap_end.to_str().unwrap(), "--json"]);
+    assert_eq!(d_snap.status.code(), Some(0));
+    let d_snap_val: serde_json::Value =
+        serde_json::from_slice(&d_snap.stdout).expect("depth snap json");
+    assert_eq!(d_snap_val["seq"], 4);
+    assert_eq!(d_snap_val["best_bid"]["qty"], 9);
+    assert_eq!(d_snap_val["best_ask"]["price"], 102);
+
+    // invalid depth invocations exit 2
+    let mut bad_seq_args = vec![
+        "depth",
+        "--wal",
+        wal_path.to_str().unwrap(),
+        "--at-seq",
+        "99",
+    ];
+    bad_seq_args.extend(CONFIG_FLAGS);
+    assert_eq!(run_cli(&bad_seq_args).status.code(), Some(2));
+    assert_eq!(run_cli(&["depth"]).status.code(), Some(2));
+
+    // diff identical -> exit 0
+    let diff_same = run_cli(&[
+        "diff",
+        snap_end.to_str().unwrap(),
+        snap_end_copy.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(diff_same.status.code(), Some(0));
+    let same_val: serde_json::Value =
+        serde_json::from_slice(&diff_same.stdout).expect("diff same json");
+    assert_eq!(same_val["verdict"], "identical");
+    assert_eq!(same_val["identical"], true);
+
+    // diff different -> exit 1
+    let diff_diff = run_cli(&[
+        "diff",
+        snap_mid.to_str().unwrap(),
+        snap_end.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(diff_diff.status.code(), Some(1));
+    let diff_val: serde_json::Value = serde_json::from_slice(&diff_diff.stdout).expect("diff json");
+    assert_eq!(diff_val["verdict"], "different");
+    assert_eq!(diff_val["changed_orders"].as_array().unwrap().len(), 1);
+    assert_eq!(diff_val["changed_orders"][0]["order_id"], 1);
+
+    // diff missing file -> exit 2
+    let diff_missing = run_cli(&[
+        "diff",
+        snap_mid.to_str().unwrap(),
+        dir.join("missing.csnp").to_str().unwrap(),
+    ]);
+    assert_eq!(diff_missing.status.code(), Some(2));
+
+    let _ = fs::remove_dir_all(&dir);
 }

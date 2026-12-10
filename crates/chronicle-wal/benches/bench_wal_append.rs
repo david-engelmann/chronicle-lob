@@ -36,27 +36,68 @@ impl WalSink for NullSink {
 }
 
 fn bench_wal_append(c: &mut Criterion) {
-    let mut group = c.benchmark_group("wal_append");
-    // One Add frame is 32 header bytes plus a 40-byte payload.
-    group.throughput(Throughput::Bytes(72));
-    group.bench_function("append_add_frame", |b| {
-        let mut writer = WalWriter::new(NullSink, SyncPolicy::Never);
-        let mut seq = 0u64;
-        b.iter(|| {
-            seq += 1;
-            let command = WalCommand::Add {
-                order_id: OrderId(seq),
+    {
+        let mut group = c.benchmark_group("wal_append");
+        // One Add frame is 32 header bytes plus a 40-byte payload.
+        group.throughput(Throughput::Bytes(72));
+        group.bench_function("append_add_frame", |b| {
+            let mut writer = WalWriter::new(NullSink, SyncPolicy::Never);
+            let mut seq = 0u64;
+            b.iter(|| {
+                seq += 1;
+                let command = WalCommand::Add {
+                    order_id: OrderId(seq),
+                    participant: ParticipantId(1),
+                    side: Side::Bid,
+                    order_type: OrderType::Limit,
+                    stp: None,
+                    price: 100,
+                    qty: 1,
+                };
+                black_box(writer.append(black_box(&command), black_box(seq)))
+            });
+        });
+        group.finish();
+    }
+
+    let mixed: Vec<WalCommand> = (0..64u64)
+        .map(|i| match i % 3 {
+            0 => WalCommand::Add {
+                order_id: OrderId(i + 1),
                 participant: ParticipantId(1),
                 side: Side::Bid,
                 order_type: OrderType::Limit,
                 stp: None,
-                price: 100,
-                qty: 1,
-            };
-            black_box(writer.append(black_box(&command), black_box(seq)))
+                price: 100 + (i % 10),
+                qty: 5,
+            },
+            1 => WalCommand::Amend {
+                order_id: OrderId(i),
+                new_price: 101 + (i % 10),
+                new_qty: 7,
+            },
+            _ => WalCommand::Cancel {
+                order_id: OrderId(i - 1),
+            },
+        })
+        .collect();
+    let total_bytes: u64 = mixed.iter().map(|c| (32 + c.payload_len()) as u64).sum();
+    let mut batch_group = c.benchmark_group("wal_append_batch");
+    batch_group.throughput(Throughput::Bytes(total_bytes));
+    batch_group.bench_function("append_batch_64_frames", |b| {
+        let mut writer = WalWriter::new(NullSink, SyncPolicy::Never);
+        let mut seq = 0u64;
+        b.iter(|| {
+            let start = seq;
+            seq += mixed.len() as u64;
+            let iter = mixed
+                .iter()
+                .enumerate()
+                .map(|(i, cmd)| (cmd, start + i as u64 + 1));
+            black_box(writer.append_batch(iter))
         });
     });
-    group.finish();
+    batch_group.finish();
 }
 
 criterion_group!(benches, bench_wal_append);

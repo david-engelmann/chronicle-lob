@@ -452,3 +452,280 @@ fn public_api_domain_queries_and_orders_at() {
     assert!(dbg.contains("live_orders: 4"));
     assert!(dbg.contains("free_orders: 124"));
 }
+
+#[test]
+fn single_pass_fast_path_matches_preflight_fallback_and_handles_boundaries() {
+    let cfg = BookConfig {
+        max_orders: 4,
+        grid_len: 64,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    };
+
+    // 1. Compare generous-buffer single-pass crossing sweep (with STP) against
+    // an exact-buffer fallback book.
+    let seed_makers = |book: &mut Book| {
+        let mut s = Vec::with_capacity(8);
+        for (id, p, px, q) in [(1, 10, 20, 5), (2, 20, 21, 6), (3, 10, 22, 7)] {
+            let mut ev = EventBuffer::new(&mut s);
+            book.add_order(
+                OrderId(id),
+                ParticipantId(p),
+                Side::Ask,
+                OrderType::Limit,
+                px,
+                q,
+                None,
+                &mut ev,
+            )
+            .unwrap();
+            s.clear();
+        }
+    };
+
+    for policy in [
+        StpPolicy::CancelIncoming,
+        StpPolicy::CancelResting,
+        StpPolicy::CancelBoth,
+    ] {
+        for ot in [OrderType::Limit, OrderType::Ioc] {
+            let mut fast_book = Book::new(cfg).unwrap();
+            let mut fallback_book = Book::new(cfg).unwrap();
+            seed_makers(&mut fast_book);
+            seed_makers(&mut fallback_book);
+
+            // Fast path: large EventBuffer (32 slots >= 2 * 3 + 1) + free_count = 1 > 0
+            let mut fast_store = Vec::with_capacity(32);
+            let mut fast_ev = EventBuffer::new(&mut fast_store);
+            let fast_n = fast_book
+                .add_order(
+                    OrderId(99),
+                    ParticipantId(10),
+                    Side::Bid,
+                    ot,
+                    25,
+                    20,
+                    Some(policy),
+                    &mut fast_ev,
+                )
+                .unwrap();
+
+            // Fallback path: exact minimal EventBuffer (< 2 * 3 + 1 = 7)
+            let cap = if policy == StpPolicy::CancelIncoming {
+                1
+            } else {
+                5
+            };
+            let mut fb_store = Vec::with_capacity(cap);
+            let mut fb_ev = EventBuffer::new(&mut fb_store);
+            let fb_n = fallback_book
+                .add_order(
+                    OrderId(99),
+                    ParticipantId(10),
+                    Side::Bid,
+                    ot,
+                    25,
+                    20,
+                    Some(policy),
+                    &mut fb_ev,
+                )
+                .unwrap();
+
+            assert_eq!(fast_n, fb_n);
+            assert_eq!(fast_store, fb_store);
+            assert_eq!(
+                fast_book.capture_snapshot_state(),
+                fallback_book.capture_snapshot_state()
+            );
+        }
+    }
+
+    // 2. Non-crossing Fok reports available = 0 without touching seq or book.
+}
+
+#[test]
+fn single_pass_boundary_fallbacks_preserve_atomicity_and_reuse_freed_slots() {
+    let cfg = BookConfig {
+        max_orders: 4,
+        grid_len: 64,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    };
+    let mut book = Book::new(cfg).unwrap();
+    let mut buf = Vec::with_capacity(16);
+    {
+        let mut ev = EventBuffer::new(&mut buf);
+        book.add_order(
+            OrderId(1),
+            ParticipantId(1),
+            Side::Ask,
+            OrderType::Limit,
+            30,
+            5,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+        ev.clear();
+        let err = book
+            .add_order(
+                OrderId(2),
+                ParticipantId(2),
+                Side::Bid,
+                OrderType::Fok,
+                29,
+                5,
+                None,
+                &mut ev,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            BookError::FokInsufficientLiquidity {
+                requested: 5,
+                available: 0
+            }
+        );
+    }
+    assert_eq!(book.next_seq(), 2);
+}
+
+#[test]
+fn single_pass_capacity_and_buffer_fallbacks_work() {
+    // Full arena (`free_count == 0`): crossing Limit fills a maker to free 1 slot and rests!
+    let mut small = Book::new(BookConfig {
+        max_orders: 2,
+        grid_len: 64,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    })
+    .unwrap();
+    let mut small_buf = Vec::with_capacity(16);
+    {
+        let mut ev = EventBuffer::new(&mut small_buf);
+        small
+            .add_order(
+                OrderId(1),
+                ParticipantId(1),
+                Side::Ask,
+                OrderType::Limit,
+                10,
+                4,
+                None,
+                &mut ev,
+            )
+            .unwrap();
+        ev.clear();
+        small
+            .add_order(
+                OrderId(2),
+                ParticipantId(2),
+                Side::Ask,
+                OrderType::Limit,
+                11,
+                4,
+                None,
+                &mut ev,
+            )
+            .unwrap();
+        ev.clear();
+        assert_eq!(small.free_order_count(), 0);
+        // Crossing bid takes 4 at 10 (frees slot 0) and rests remainder 6 at 10.
+        let written = small
+            .add_order(
+                OrderId(3),
+                ParticipantId(3),
+                Side::Bid,
+                OrderType::Limit,
+                10,
+                10,
+                None,
+                &mut ev,
+            )
+            .unwrap();
+        assert_eq!(written, 3);
+        assert_eq!(small.best_bid(), Some((10, 6)));
+    }
+
+    // 4. Tight EventBuffer during crossing sweep returns EventBufferFull cleanly.
+    let mut tiny_buf = Vec::with_capacity(2);
+    let mut tiny_ev = EventBuffer::new(&mut tiny_buf);
+    let seq_before = small.next_seq();
+    let err = small
+        .add_order(
+            OrderId(4),
+            ParticipantId(4),
+            Side::Bid,
+            OrderType::Limit,
+            12,
+            10,
+            None,
+            &mut tiny_ev,
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        BookError::EventBufferFull {
+            needed: 3,
+            available: 2
+        }
+    );
+    assert_eq!(small.next_seq(), seq_before);
+}
+
+#[test]
+fn single_pass_overflow_fallback_rests_after_partial_fill() {
+    let cfg = BookConfig {
+        max_orders: 4,
+        grid_len: 64,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    };
+    let mut ov = Book::new(cfg).unwrap();
+    let mut ov_buf = Vec::with_capacity(16);
+    {
+        let mut ev = EventBuffer::new(&mut ov_buf);
+        ov.add_order(
+            OrderId(1),
+            ParticipantId(1),
+            Side::Ask,
+            OrderType::Limit,
+            10,
+            100,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+        ev.clear();
+        ov.add_order(
+            OrderId(2),
+            ParticipantId(2),
+            Side::Bid,
+            OrderType::Limit,
+            10,
+            50,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+        ev.clear();
+        let written = ov
+            .add_order(
+                OrderId(3),
+                ParticipantId(3),
+                Side::Bid,
+                OrderType::Limit,
+                10,
+                u64::MAX - 20,
+                None,
+                &mut ev,
+            )
+            .unwrap();
+        assert_eq!(written, 3);
+        assert_eq!(ov.best_bid(), Some((10, u64::MAX - 70)));
+    }
+}

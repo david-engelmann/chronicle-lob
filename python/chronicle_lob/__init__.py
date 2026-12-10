@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import struct
 import subprocess
 import sys
 import sysconfig
+from typing import BinaryIO
 
 __all__ = [
     "__version__",
@@ -19,7 +21,12 @@ __all__ = [
     "BookSpec",
     "CheckpointReport",
     "ChronicleError",
+    "DepthLevel",
+    "DepthReport",
+    "DiffReport",
     "InspectReport",
+    "OrderDiff",
+    "OrderSnapshot",
     "RepairReport",
     "ReplayEvent",
     "ReplayReport",
@@ -28,10 +35,13 @@ __all__ = [
     "VerifyReport",
     "WalBuilder",
     "WalFrame",
+    "WalScanReport",
     "bench",
     "checkpoint",
     "completions",
     "crc32c",
+    "depth",
+    "diff",
     "find_binary",
     "inspect",
     "iter_wal_frames",
@@ -39,6 +49,7 @@ __all__ = [
     "read_wal_frames",
     "repair",
     "replay",
+    "scan_wal",
     "snapshot",
     "verify",
     "version",
@@ -280,6 +291,74 @@ class CheckpointReport:
     live_orders: int
     out_path: Path
     archived_log: Path
+
+
+@dataclass(frozen=True, slots=True)
+class WalScanReport:
+    """Streaming verification summary returned by :func:`scan_wal`."""
+
+    frame_count: int
+    first_seq: int | None
+    last_seq: int | None
+    valid_bytes: int
+    discarded_trailing_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class DepthLevel:
+    """One aggregated L2 level returned inside :class:`DepthReport`."""
+
+    price: int
+    qty: int
+    orders: int
+
+
+@dataclass(frozen=True, slots=True)
+class DepthReport:
+    """L2 depth reconstruction returned by :func:`depth`."""
+
+    seq: int
+    live_orders: int
+    best_bid: tuple[int, int] | None
+    best_ask: tuple[int, int] | None
+    bids: tuple[DepthLevel, ...]
+    asks: tuple[DepthLevel, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OrderSnapshot:
+    """One live resting order entry reported inside :class:`DiffReport`."""
+
+    order_id: int
+    participant: int
+    side: str
+    price: int
+    qty: int
+
+
+@dataclass(frozen=True, slots=True)
+class OrderDiff:
+    """Changed resting order attributes between two snapshots."""
+
+    order_id: int
+    left: OrderSnapshot
+    right: OrderSnapshot
+
+
+@dataclass(frozen=True, slots=True)
+class DiffReport:
+    """Structural L3 snapshot comparison returned by :func:`diff`."""
+
+    identical: bool
+    config_equal: bool
+    left_seq: int
+    right_seq: int
+    left_live_orders: int
+    right_live_orders: int
+    only_in_left: tuple[OrderSnapshot, ...]
+    only_in_right: tuple[OrderSnapshot, ...]
+    changed_orders: tuple[OrderDiff, ...]
+    exit_code: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -525,50 +604,93 @@ def _decode_wal_payload(
     )
 
 
-def _iter_wal_frames_from_bytes(data: bytes) -> Iterator[WalFrame]:
-    total_len = len(data)
-    offset = 0
-    expected_seq: int | None = None
-
-    while offset < total_len:
-        rem = total_len - offset
-        if rem < 4:
-            prefix = data[offset : offset + rem]
-            if prefix != _MAGIC[:rem]:
+def _validate_partial_wal_header(prefix: bytes, offset: int) -> None:
+    for idx, byte in enumerate(prefix):
+        if idx < 4:
+            if byte != _MAGIC[idx]:
                 raise ChronicleError(
-                    f"corrupt WAL frame at offset {offset}: bad magic {prefix!r}",
+                    f"corrupt WAL frame at offset {offset}: bad magic {prefix[:4]!r}",
                     exit_code=1,
                 )
-            raise ChronicleError(
-                f"truncated WAL header at offset {offset}: expected 32 bytes, found {rem}",
-                exit_code=1,
-            )
-        magic = data[offset : offset + 4]
-        if magic != _MAGIC:
-            raise ChronicleError(
-                f"corrupt WAL frame at offset {offset}: bad magic {magic!r}",
-                exit_code=1,
-            )
-        if rem >= 6:
-            (version_preview,) = struct.unpack_from("<H", data, offset + 4)
-            if version_preview != 1:
+        elif idx == 4:
+            if byte != 1:
+                raise ChronicleError(
+                    f"corrupt WAL frame at offset {offset}: unsupported version {byte}",
+                    exit_code=1,
+                )
+        elif idx == 5:
+            if byte != 0:
+                version_preview = prefix[4] | (byte << 8)
                 raise ChronicleError(
                     f"corrupt WAL frame at offset {offset}: unsupported version {version_preview}",
                     exit_code=1,
                 )
-        elif rem == 5 and data[offset + 4] != 1:
+        elif idx == 6:
+            if byte != _WAL_HEADER_LEN:
+                raise ChronicleError(
+                    f"corrupt WAL frame at offset {offset}: bad header_len {byte}",
+                    exit_code=1,
+                )
+        elif idx == 7:
+            if byte != 0:
+                header_preview = prefix[6] | (byte << 8)
+                raise ChronicleError(
+                    f"corrupt WAL frame at offset {offset}: bad header_len {header_preview}",
+                    exit_code=1,
+                )
+        elif idx == 20:
+            if byte not in _KIND_SPECS:
+                raise ChronicleError(
+                    f"corrupt WAL frame at offset {offset}: unknown command tag {byte}",
+                    exit_code=1,
+                )
+        elif 21 <= idx <= 27 and byte != 0:
             raise ChronicleError(
-                f"corrupt WAL frame at offset {offset}: unsupported version {data[offset + 4]}",
+                f"corrupt WAL frame at offset {offset}: nonzero header reserved bytes",
                 exit_code=1,
             )
+
+
+def _read_exact_up_to(stream: BinaryIO, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = stream.read(n - len(buf))
+        if not chunk:
+            break
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def _iter_wal_stream(
+    stream: BinaryIO,
+    *,
+    allow_truncated_tail: bool = False,
+    stats: dict[str, int | None] | None = None,
+) -> Iterator[WalFrame]:
+    offset = 0
+    expected_seq: int | None = None
+    frame_count = 0
+    first_seq: int | None = None
+    last_seq: int | None = None
+    discarded = 0
+
+    while True:
+        header = _read_exact_up_to(stream, _WAL_HEADER_LEN)
+        rem = len(header)
+        if rem == 0:
+            break
         if rem < _WAL_HEADER_LEN:
+            _validate_partial_wal_header(header, offset)
+            if allow_truncated_tail:
+                discarded = rem
+                break
             raise ChronicleError(
                 f"truncated WAL header at offset {offset}: expected 32 bytes, found {rem}",
                 exit_code=1,
             )
 
         (
-            _magic,
+            magic,
             version,
             header_len,
             seq,
@@ -576,8 +698,13 @@ def _iter_wal_frames_from_bytes(data: bytes) -> Iterator[WalFrame]:
             kind,
             reserved_bytes,
             stored_crc,
-        ) = struct.unpack_from("<4sHHQIB7sI", data, offset)
+        ) = struct.unpack_from("<4sHHQIB7sI", header, 0)
 
+        if magic != _MAGIC:
+            raise ChronicleError(
+                f"corrupt WAL frame at offset {offset}: bad magic {magic!r}",
+                exit_code=1,
+            )
         if version != 1:
             raise ChronicleError(
                 f"corrupt WAL frame at offset {offset}: unsupported version {version}",
@@ -616,15 +743,19 @@ def _iter_wal_frames_from_bytes(data: bytes) -> Iterator[WalFrame]:
                 exit_code=1,
             )
 
-        frame_len = _WAL_HEADER_LEN + payload_len
-        if rem < frame_len:
+        payload = _read_exact_up_to(stream, payload_len)
+        if len(payload) < payload_len:
+            found_len = _WAL_HEADER_LEN + len(payload)
+            frame_len = _WAL_HEADER_LEN + payload_len
+            if allow_truncated_tail:
+                discarded = found_len
+                break
             raise ChronicleError(
-                f"truncated WAL payload at offset {offset}: expected {frame_len} bytes, found {rem}",
+                f"truncated WAL payload at offset {offset}: expected {frame_len} bytes, found {found_len}",
                 exit_code=1,
             )
 
-        header_prefix = data[offset : offset + 28]
-        payload = data[offset + _WAL_HEADER_LEN : offset + frame_len]
+        header_prefix = header[:28]
         computed_crc = _frame_crc(header_prefix, payload)
         if computed_crc != stored_crc:
             raise ChronicleError(
@@ -641,14 +772,68 @@ def _iter_wal_frames_from_bytes(data: bytes) -> Iterator[WalFrame]:
                 exit_code=1,
             )
         expected_seq = seq + 1
+        frame_count += 1
+        if first_seq is None:
+            first_seq = seq
+        last_seq = seq
+        offset += _WAL_HEADER_LEN + payload_len
         yield frame
-        offset += frame_len
+
+    if stats is not None:
+        stats["frame_count"] = frame_count
+        stats["first_seq"] = first_seq
+        stats["last_seq"] = last_seq
+        stats["valid_bytes"] = offset
+        stats["discarded_trailing_bytes"] = discarded
 
 
-def iter_wal_frames(source: PathInput | bytes) -> Iterator[WalFrame]:
-    """Decode and CRC-verify ``CWAL`` v1 frames from ``source`` lazily."""
-    data = _read_source_bytes(source)
-    return _iter_wal_frames_from_bytes(data)
+def iter_wal_frames(
+    source: PathInput | bytes,
+    *,
+    allow_truncated_tail: bool = False,
+) -> Iterator[WalFrame]:
+    """Decode and CRC-verify ``CWAL`` v1 frames from ``source`` lazily in bounded memory."""
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        stream = io.BytesIO(bytes(source))
+        yield from _iter_wal_stream(stream, allow_truncated_tail=allow_truncated_tail)
+        return
+    target = Path(source)
+    try:
+        fh = target.open("rb")
+    except OSError as exc:
+        raise ChronicleError(f"cannot read {target}: {exc}", exit_code=2) from exc
+    with fh:
+        yield from _iter_wal_stream(fh, allow_truncated_tail=allow_truncated_tail)
+
+
+def scan_wal(source: PathInput | bytes) -> WalScanReport:
+    """Verify ``CWAL`` v1 frames in bounded memory, reporting clean torn tails without failing."""
+    stats: dict[str, int | None] = {
+        "frame_count": 0,
+        "first_seq": None,
+        "last_seq": None,
+        "valid_bytes": 0,
+        "discarded_trailing_bytes": 0,
+    }
+    if isinstance(source, (bytes, bytearray, memoryview)):
+        stream = io.BytesIO(bytes(source))
+        for _ in _iter_wal_stream(stream, allow_truncated_tail=True, stats=stats):
+            pass
+    else:
+        target = Path(source)
+        try:
+            with target.open("rb") as fh:
+                for _ in _iter_wal_stream(fh, allow_truncated_tail=True, stats=stats):
+                    pass
+        except OSError as exc:
+            raise ChronicleError(f"cannot read {target}: {exc}", exit_code=2) from exc
+    return WalScanReport(
+        frame_count=int(stats["frame_count"] or 0),
+        first_seq=stats["first_seq"],
+        last_seq=stats["last_seq"],
+        valid_bytes=int(stats["valid_bytes"] or 0),
+        discarded_trailing_bytes=int(stats["discarded_trailing_bytes"] or 0),
+    )
 
 
 def read_wal_frames(source: PathInput | bytes) -> tuple[WalFrame, ...]:
@@ -972,36 +1157,35 @@ def verify(
     binary: PathInput | None = None,
 ) -> VerifyReport:
     """Verify sequence continuity and CRC32C health of a WAL and optional snapshot."""
-    args = ["verify", *_source_args(wal_path, snapshot_path=snapshot_path, config=config)]
+    args = [
+        "verify",
+        *_source_args(wal_path, snapshot_path=snapshot_path, config=config),
+        "--json",
+    ]
     proc = _run_cli(args, binary=binary)
     if proc.returncode == 2:
         raise ChronicleError(
             proc.stderr.strip() or "chronicle-cli verify failed",
             exit_code=2,
         )
-    snap_seq: int | None = None
-    snap_live: int | None = None
-    frames = 0
-    discarded = 0
-    last_seq = 0
-    detail = proc.stdout.strip()
-    for line in proc.stdout.splitlines():
-        if line.startswith("snapshot: ok "):
-            kv = _parse_kv_tokens(line[len("snapshot: ok ") :].split())
-            snap_seq = int(kv["last_included_seq"])
-            snap_live = int(kv["live_orders"])
-        elif line.startswith("wal: ok "):
-            kv = _parse_kv_tokens(line[len("wal: ok ") :].split())
-            frames = int(kv["frames"])
-            discarded = int(kv["discarded"])
-            last_seq = int(kv["last_seq"])
-        elif line.startswith("verdict: "):
-            detail = line[len("verdict: ") :].strip()
+    data = json.loads(proc.stdout)
+    ok = proc.returncode == 0
+    snap_seq = (
+        int(data["snapshot_last_included_seq"])
+        if data.get("snapshot_last_included_seq") is not None
+        else None
+    )
+    snap_live = (
+        int(data["snapshot_live_orders"])
+        if data.get("snapshot_live_orders") is not None
+        else None
+    )
+    detail = "ok" if ok else f"corrupt {data.get('error', '')}".strip()
     return VerifyReport(
-        ok=(proc.returncode == 0),
-        frames=frames,
-        discarded_trailing_bytes=discarded,
-        last_seq=last_seq,
+        ok=ok,
+        frames=int(data.get("frames", 0)),
+        discarded_trailing_bytes=int(data.get("discarded_trailing_bytes", 0)),
+        last_seq=int(data.get("last_seq", 0)),
         snapshot_last_included_seq=snap_seq,
         snapshot_live_orders=snap_live,
         detail=detail,
@@ -1058,6 +1242,7 @@ def snapshot(
         *_source_args(wal_path, snapshot_path=snapshot_path, config=config),
         "--out",
         os.fspath(out_path),
+        "--json",
     ]
     proc = _run_cli(args, binary=binary)
     if proc.returncode != 0:
@@ -1065,10 +1250,10 @@ def snapshot(
             proc.stderr.strip() or "chronicle-cli snapshot failed",
             exit_code=proc.returncode,
         )
-    kv = _parse_kv_tokens(proc.stdout.strip().split()[2:])
+    data = json.loads(proc.stdout)
     return SnapshotReport(
-        last_included_seq=int(kv["last_included_seq"]),
-        live_orders=int(kv["live_orders"]),
+        last_included_seq=int(data["last_included_seq"]),
+        live_orders=int(data["live_orders"]),
         out_path=Path(out_path),
     )
 
@@ -1087,6 +1272,7 @@ def checkpoint(
         *_source_args(wal_path, snapshot_path=snapshot_path, config=config),
         "--out",
         os.fspath(out_path),
+        "--json",
     ]
     proc = _run_cli(args, binary=binary)
     if proc.returncode != 0:
@@ -1094,12 +1280,133 @@ def checkpoint(
             proc.stderr.strip() or "chronicle-cli checkpoint failed",
             exit_code=proc.returncode,
         )
-    kv = _parse_kv_tokens(proc.stdout.strip().split()[2:])
+    data = json.loads(proc.stdout)
     return CheckpointReport(
-        last_included_seq=int(kv["last_included_seq"]),
-        live_orders=int(kv["live_orders"]),
+        last_included_seq=int(data["last_included_seq"]),
+        live_orders=int(data["live_orders"]),
         out_path=Path(out_path),
-        archived_log=Path(str(kv["archived_log"])),
+        archived_log=Path(str(data["archived_log"])),
+    )
+
+
+def depth(
+    wal_path: PathInput | None = None,
+    *,
+    snapshot_path: PathInput | None = None,
+    config: BookSpec | None = None,
+    at_seq: int | None = None,
+    levels: int = 10,
+    binary: PathInput | None = None,
+) -> DepthReport:
+    """Query L2 bid and ask depth from a snapshot and optional WAL via ``chronicle-cli depth``."""
+    if wal_path is None and snapshot_path is None:
+        raise ChronicleError("supply wal_path, snapshot_path, or both", exit_code=2)
+    if snapshot_path is not None and config is not None:
+        raise ChronicleError(
+            "supply either snapshot_path or config, not both", exit_code=2
+        )
+    args = ["depth", "--levels", str(levels), "--json"]
+    if wal_path is not None:
+        args.extend(["--wal", os.fspath(wal_path)])
+    if snapshot_path is not None:
+        args.extend(["--snapshot", os.fspath(snapshot_path)])
+    elif config is not None:
+        args.extend(config.to_cli_args())
+    if at_seq is not None:
+        args.extend(["--at-seq", str(at_seq)])
+
+    proc = _run_cli(args, binary=binary)
+    if proc.returncode != 0:
+        raise ChronicleError(
+            proc.stderr.strip() or proc.stdout.strip() or "chronicle-cli depth failed",
+            exit_code=proc.returncode,
+        )
+    data = json.loads(proc.stdout)
+    best_bid_raw = data.get("best_bid")
+    best_ask_raw = data.get("best_ask")
+    best_bid = (
+        (int(best_bid_raw["price"]), int(best_bid_raw["qty"]))
+        if isinstance(best_bid_raw, dict)
+        else None
+    )
+    best_ask = (
+        (int(best_ask_raw["price"]), int(best_ask_raw["qty"]))
+        if isinstance(best_ask_raw, dict)
+        else None
+    )
+    return DepthReport(
+        seq=int(data["seq"]),
+        live_orders=int(data["live_orders"]),
+        best_bid=best_bid,
+        best_ask=best_ask,
+        bids=tuple(
+            DepthLevel(
+                price=int(lvl["price"]),
+                qty=int(lvl["qty"]),
+                orders=int(lvl["orders"]),
+            )
+            for lvl in data.get("bids", [])
+        ),
+        asks=tuple(
+            DepthLevel(
+                price=int(lvl["price"]),
+                qty=int(lvl["qty"]),
+                orders=int(lvl["orders"]),
+            )
+            for lvl in data.get("asks", [])
+        ),
+    )
+
+
+def _decode_order_snapshot(raw: dict[str, object]) -> OrderSnapshot:
+    return OrderSnapshot(
+        order_id=int(raw["order_id"]),  # type: ignore[arg-type]
+        participant=int(raw["participant"]),  # type: ignore[arg-type]
+        side=str(raw["side"]),
+        price=int(raw["price"]),  # type: ignore[arg-type]
+        qty=int(raw["qty"]),  # type: ignore[arg-type]
+    )
+
+
+def diff(
+    left_snapshot: PathInput,
+    right_snapshot: PathInput,
+    *,
+    binary: PathInput | None = None,
+) -> DiffReport:
+    """Compare two ``CSNP`` v1 snapshots structurally via ``chronicle-cli diff --json``."""
+    proc = _run_cli(
+        ["diff", os.fspath(left_snapshot), os.fspath(right_snapshot), "--json"],
+        binary=binary,
+    )
+    if proc.returncode == 2:
+        raise ChronicleError(
+            proc.stderr.strip() or proc.stdout.strip() or "chronicle-cli diff failed",
+            exit_code=2,
+        )
+    data = json.loads(proc.stdout)
+    return DiffReport(
+        identical=bool(data["identical"]),
+        config_equal=bool(data["config_equal"]),
+        left_seq=int(data["left_seq"]),
+        right_seq=int(data["right_seq"]),
+        left_live_orders=int(data["left_live_orders"]),
+        right_live_orders=int(data["right_live_orders"]),
+        only_in_left=tuple(
+            _decode_order_snapshot(item) for item in data.get("only_in_left", [])
+        ),
+        only_in_right=tuple(
+            _decode_order_snapshot(item) for item in data.get("only_in_right", [])
+        ),
+        changed_orders=tuple(
+            OrderDiff(
+                order_id=int(item["order_id"]),
+                left=_decode_order_snapshot(item["left"]),
+                right=_decode_order_snapshot(item["right"]),
+            )
+            for item in data.get("changed_orders", [])
+        ),
+        exit_code=proc.returncode,
     )
 
 

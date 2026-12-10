@@ -23,15 +23,15 @@ Skip `docs/ROADMAP.md` unless you are specifically auditing historical post-Mile
 - **Integer grid configuration.** Construct a `Book` once with `Book::new(BookConfig { max_orders, grid_len, tick_size, grid_start_tick, default_stp })`. `grid_len` must be a multiple of `64` in `64..=4_194_304` (`2^22`), `tick_size >= 1`, and `max_orders >= 1`.
 - **Identifiers and quantities.** `OrderId(0)` is reserved and rejected with `BookError::InvalidOrderId`. `ParticipantId(0)` is valid. Quantities and prices are `u64` quote/lot integers; notional checks use checked `u128` arithmetic (`INV-MATH-1`).
 - **Zero-allocation command loop.** Allocate `Vec<ExecutionEvent>` once at startup, wrap it in `EventBuffer::new(&mut storage)` per command, read `storage[..written]`, and clear `storage` before the next call. Every rejected command fails during preflight before mutating book state or `seq` (`INV-ORD-4`, `INV-EVENT-1`).
-- **Persistence and bounded-memory recovery.** Persist accepted `WalCommand` records (never derived `ExecutionEvent` records) via `chronicle_wal::WalWriter`. Use `scan_reader_with` and `recover_from_reader` to verify or rebuild multi-gigabyte logs in ~8 KiB of streaming buffer space. Reuse snapshot encode buffers with `save_snapshot_with_buffer` (`INV-ALLOC-3`).
+- **Persistence and bounded-memory recovery.** Persist accepted `WalCommand` records (never derived `ExecutionEvent` records) via `chronicle_wal::WalWriter` (`append` or single-write `append_batch`). Use `scan_reader_with` and `recover_from_reader` to verify or rebuild multi-gigabyte logs in ~8 KiB of streaming buffer space. Reuse snapshot encode buffers with `save_snapshot_with_buffer` (`INV-ALLOC-3`).
 
 ## Driving `chronicle-cli` from scripts and tool calls
 
-`chronicle-cli` (installed from crates.io package `chronicle-lob-cli`, PyPI `chronicle-lob`, or `install.sh`) exposes seven deterministic subcommands: `verify`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, and `completions`.
+`chronicle-cli` (installed from crates.io package `chronicle-lob-cli`, PyPI `chronicle-lob`, or `install.sh`) exposes ten deterministic subcommands: `verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `depth`, `diff`, `inspect`, `bench`, and `completions` (all summary/stream subcommands accept `--json`).
 
 ### Configuration vs snapshot flags
 
-For `verify`, `replay`, `snapshot`, and `checkpoint`, pass **either**:
+For `verify`, `replay`, `snapshot`, `checkpoint`, and `depth` (when `--wal` is supplied without `--snapshot`), pass **either**:
 - `--snapshot <PATH>` (reads `BookConfig` and base book state from the verified `CSNP` v1 header), **or**
 - `--max-orders <U32> --grid-len <U32> --tick-size <U64> --grid-start-tick <U64>` (optional `--default-stp <cancel-incoming|cancel-resting|cancel-both>`).
 
@@ -52,10 +52,10 @@ Passing both `--snapshot` and explicit grid flags is a usage error (`exit 2`) by
 
 `python/chronicle_lob/__init__.py` provides zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 binary codecs alongside typed `chronicle-cli` wrappers:
 
-- **Pure-Python binary codecs (no subprocess required):** `WalBuilder`, `read_wal_frames`, `iter_wal_frames`, `read_snapshot_header`, `crc32c`, `BookSpec`.
-- **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`, `version`.
+- **Pure-Python binary codecs (no subprocess required):** `WalBuilder`, `scan_wal`, `iter_wal_frames(allow_truncated_tail=...)` (bounded-memory streaming), `read_wal_frames`, `read_snapshot_header`, `crc32c`, `BookSpec`.
+- **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `depth`, `diff`, `inspect`, `bench`, `completions`, `version`.
 
-See [examples/market_session_and_replay.py](examples/market_session_and_replay.py) for a complete runnable workflow.
+See [examples/market_session_and_replay.py](examples/market_session_and_replay.py) and [examples/lobster_csv_to_cwal.py](examples/lobster_csv_to_cwal.py) for complete runnable workflows.
 
 ## Non-negotiable repository invariants (when editing code or docs)
 

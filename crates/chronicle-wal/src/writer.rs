@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use crate::error::WalError;
-use crate::frame::{WalCommand, encode_frame};
+use crate::frame::{WalCommand, encode_frame, encode_frame_append};
 use crate::reader::{ScanReport, scan_reader_with};
 
 /// When the writer asks the operating system to make frames durable.
@@ -231,6 +231,37 @@ impl<S: WalSink> WalWriter<S> {
         Ok(())
     }
 
+    /// Encode and append every `(command, seq)` pair in `frames` in one
+    /// buffered `write_all` call, then sync once when the policy is
+    /// [`SyncPolicy::Always`]. Returns the number of encoded frames.
+    ///
+    /// An empty iterator writes and syncs nothing and returns `Ok(0)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WalError::Io`] when the batch write or sync fails.
+    pub fn append_batch<'a, I>(&mut self, frames: I) -> Result<usize, WalError>
+    where
+        I: IntoIterator<Item = (&'a WalCommand, u64)>,
+    {
+        self.buffer.clear();
+        let mut count = 0usize;
+        for (command, seq) in frames {
+            encode_frame_append(command, seq, &mut self.buffer);
+            count += 1;
+        }
+        if count == 0 {
+            return Ok(0);
+        }
+        self.sink
+            .write_all(&self.buffer)
+            .map_err(|e| WalError::io("write WAL batch", e))?;
+        if self.policy == SyncPolicy::Always {
+            self.sync_now()?;
+        }
+        Ok(count)
+    }
+
     /// Sync the sink now. Snapshot save calls this under
     /// [`SyncPolicy::OnSnapshot`]; close paths call it under every
     /// policy except [`SyncPolicy::Never`].
@@ -273,11 +304,13 @@ mod tests {
     #[derive(Default)]
     struct CountingSink {
         bytes: Vec<u8>,
+        writes: usize,
         syncs: usize,
     }
 
     impl Write for CountingSink {
         fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
             self.bytes.extend_from_slice(data);
             Ok(data.len())
         }
@@ -431,5 +464,57 @@ mod tests {
         assert_eq!(std::fs::metadata(&repair_path).expect("meta").len(), 144);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn append_batch_writes_and_syncs_once_and_recovers_identically() {
+        let mut batched = WalWriter::new(CountingSink::default(), SyncPolicy::Always);
+        let empty: [(&WalCommand, u64); 0] = [];
+        assert_eq!(batched.append_batch(empty).expect("empty batch"), 0);
+        assert_eq!(batched.sink().writes, 0);
+        assert_eq!(batched.sink().syncs, 0);
+
+        let c1 = add(1);
+        let c2 = add(2);
+        let c3 = WalCommand::Amend {
+            order_id: OrderId(1),
+            new_price: 101,
+            new_qty: 5,
+        };
+        let c4 = WalCommand::Cancel {
+            order_id: OrderId(2),
+        };
+        let count = batched
+            .append_batch([(&c1, 1), (&c2, 2), (&c3, 3), (&c4, 4)])
+            .expect("append_batch");
+        assert_eq!(count, 4);
+        assert_eq!(batched.sink().writes, 1);
+        assert_eq!(batched.sink().syncs, 1);
+
+        let mut sequential = WalWriter::new(CountingSink::default(), SyncPolicy::Always);
+        sequential.append(&c1, 1).expect("seq 1");
+        sequential.append(&c2, 2).expect("seq 2");
+        sequential.append(&c3, 3).expect("seq 3");
+        sequential.append(&c4, 4).expect("seq 4");
+        assert_eq!(batched.sink().bytes, sequential.sink().bytes);
+
+        let cfg = chronicle_core::BookConfig {
+            max_orders: 16,
+            grid_len: 640,
+            tick_size: 1,
+            grid_start_tick: 1,
+            default_stp: chronicle_core::StpPolicy::CancelIncoming,
+        };
+        let rec_batch =
+            crate::recover_from_reader(cfg, None, std::io::Cursor::new(&batched.sink().bytes))
+                .expect("recover batch");
+        let rec_seq =
+            crate::recover_from_reader(cfg, None, std::io::Cursor::new(&sequential.sink().bytes))
+                .expect("recover seq");
+        assert_eq!(
+            rec_batch.book.capture_snapshot_state(),
+            rec_seq.book.capture_snapshot_state()
+        );
+        assert_eq!(rec_batch.book.best_bid(), Some((101, 5)));
     }
 }
