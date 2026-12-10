@@ -226,7 +226,11 @@ fn render_depth_and_l3_side(
                 .unwrap_or(360);
         let _ = writeln!(
             svg,
-            r#"<rect x="{x_origin}" y="{y}" width="{scaled}" height="28" rx="4" fill="{color}" fill-opacity="0.16" stroke="{color}" stroke-opacity="0.7"/>"#
+            r##"<rect x="{x_origin}" y="{y}" width="360" height="28" rx="4" fill="#161b22" stroke="#30363d"/>"##
+        );
+        let _ = writeln!(
+            svg,
+            r#"<rect x="{x_origin}" y="{y}" width="{scaled}" height="28" rx="4" fill="{color}" fill-opacity="0.18" stroke="{color}" stroke-opacity="0.7"/>"#
         );
         let mut fifo_parts = Vec::new();
         if let Ok(iter) = book.orders_at(level.price) {
@@ -249,7 +253,7 @@ fn render_depth_and_l3_side(
         );
         let _ = writeln!(
             svg,
-            r##"<text x="{tx}" y="{ty}" fill="#8b949e" font-family="ui-monospace,monospace" font-size="9.5">FIFO: {fifo}</text>"##,
+            r##"<text x="{tx}" y="{ty}" fill="#b1bac4" font-family="ui-monospace,monospace" font-size="9.5">FIFO: {fifo}</text>"##,
             tx = x_origin + 8,
             ty = y + 24,
             fifo = xml_escape(&fifo_str)
@@ -277,7 +281,7 @@ fn render_l3_book_svg(book: &Book) -> String {
         .max()
         .unwrap_or(1);
     let rows = bid_n.max(ask_n).max(1);
-    let height = 56 + rows * 34 + 14;
+    let height = 56 + rows * 34 + 26;
     let mut svg = String::with_capacity(4096);
     let _ = writeln!(
         svg,
@@ -295,7 +299,7 @@ fn render_l3_book_svg(book: &Book) -> String {
         .map_or_else(|| "none".into(), |(p, q)| format!("{p}x{q}"));
     let _ = writeln!(
         svg,
-        r##"<text x="16" y="22" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">L2/L3 FIFO ORDER BOOK · BEST BID={best_b} · BEST ASK={best_a} · LIVE={}</text>"##,
+        r##"<text x="16" y="22" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">1. L2/L3 FIFO ORDER BOOK · BEST BID={best_b} · BEST ASK={best_a} · LIVE={}</text>"##,
         book.live_order_count()
     );
     render_depth_and_l3_side(
@@ -341,7 +345,7 @@ fn render_bitmap_side(svg: &mut String, h: &Hierarchy3, y: usize, is_ask: bool, 
     );
     let _ = writeln!(
         svg,
-        r##"<text x="16" y="{ly}" fill="#8b949e" font-family="ui-monospace,monospace" font-size="10">L2 root = 0b{:02b} · L1[0] = 0x{:016x} · L1[1] = 0x{:016x}</text>"##,
+        r##"<text x="16" y="{ly}" fill="#b1bac4" font-family="ui-monospace,monospace" font-size="10">L2 root = 0b{:02b} · L1[0] = 0x{:016x} · L1[1] = 0x{:016x}</text>"##,
         h.l2,
         h.l1[0],
         h.l1[1],
@@ -375,7 +379,7 @@ fn render_bitmap_svg(book: &Book) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"<text x="16" y="22" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">64-ARY 3-LEVEL HIERARCHICAL BITMAPS (grid_len=8192 = 128 L0 words across px {GRID_START}..{})</text>"##,
+        r##"<text x="16" y="22" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">2. 64-ARY 3-LEVEL HIERARCHICAL BITMAPS (grid_len=8192 = 128 L0 words across px {GRID_START}..{})</text>"##,
         GRID_START + u64::from(GRID_LEN) - 1
     );
     render_bitmap_side(&mut svg, &bid_h, 44, false, "#34d399");
@@ -422,7 +426,7 @@ fn render_arena_svg(snap: &SnapshotState) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"<text x="16" y="22" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">SOA ARENA (slots 0..23 of {MAX_ORDERS}) · LIFO free_list_head: {head}</text>"##,
+        r##"<text x="16" y="22" fill="#e6edf3" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700">3. SOA ARENA (slots 0..23 of {MAX_ORDERS}) · LIFO free_list_head: {head}</text>"##,
         head = xml_escape(&head_str)
     );
     for (slot, maybe_idx) in live_by_slot.iter().enumerate().take(shown_slots) {
@@ -480,7 +484,7 @@ fn render_arena_svg(snap: &SnapshotState) -> String {
             );
             let _ = writeln!(
                 svg,
-                r##"<text x="{tx}" y="{ty}" fill="#6e7681" font-family="ui-monospace,monospace" font-size="9.5">free_next={link_str}</text>"##,
+                r##"<text x="{tx}" y="{ty}" fill="#9da7b3" font-family="ui-monospace,monospace" font-size="9.5">free_next={link_str}</text>"##,
                 tx = x + 6,
                 ty = y + 26
             );
@@ -543,11 +547,12 @@ fn tagged_cwal_bytes_json(bytes: &[u8]) -> String {
 pub fn get_presets_json() -> String {
     r#"[
       {"id":"sweep-fifo","title":"1. Multi-Level Sweep + L3 FIFO","summary":"Rests L3 FIFO queues at px=110 and upper bitmap ticks px=4250/8200 so all 3 bitmap levels (L2 -> L1 -> L0) are active, cancels one order to populate the SoA LIFO free list, and sweeps across asks."},
-      {"id":"stp-policies","title":"2. Self-Trade Prevention (STP)","summary":"Participant 7 rests asks at px=120..121 andParticipant 9 rests at px=122. P7 sends Bid Limit px=122 qty=12 under CancelResting, cancelling own resting orders instead of self-trading."},
+      {"id":"stp-policies","title":"2. Self-Trade Prevention (STP)","summary":"Participant 7 rests asks at px=120..121 and Participant 9 rests at px=122. P7 sends Bid Limit px=122 qty=12 under CancelResting, cancelling own resting orders instead of self-trading."},
       {"id":"amend-priority","title":"3. Amend Priority vs Reset","summary":"Three bids rest FIFO at px=110 (#1 qty=10, #2 qty=8, #3 qty=6). Amending #1 down to qty=5 keeps HEAD; amending #2 up to qty=12 resets #2 to TAIL."},
       {"id":"atomic-preflight","title":"4. Atomic Preflight Rejection","summary":"Attempts a crossing PostOnly order and an undersized FOK order against a resting book. Both return typed rejections with zero WAL append and zero seq increment."},
-      {"id":"crash-vs-corrupt","title":"5. Crash Tail vs 1-Bit CRC32C","summary":"Builds a 4-frame CWAL log and sets Crash-Cut EOF inside frame 4 to show clean torn-tail recovery (discarded=19, live==recovered) vs clicking a byte for CRC32C failure."}
-    ]"#.replace("andParticipant", "and Participant")
+      {"id":"crash-vs-corrupt","title":"5. Crash Tail vs 1-Bit CRC32C","summary":"Builds a 4-frame CWAL log and sets Crash-Cut EOF inside frame 4 to show clean torn-tail recovery (discarded=19, clean tail truncation to seq=3) vs clicking a byte for CRC32C failure."}
+    ]"#
+    .to_string()
 }
 
 #[wasm_bindgen]
