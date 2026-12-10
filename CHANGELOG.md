@@ -5,6 +5,15 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-10
+
+### Added
+
+- `chronicle-cli repair` for bounded-memory torn crash-tail truncation (`--truncate`), plus `chronicle-cli depth`, `chronicle-cli diff`, `--json` structured output across summary/stream subcommands, and `chronicle-cli bench --latency` percentile reporting.
+- Single-pass `Book::execute_add`, hot-path `Book::cancel_by_participant`, `WalWriter::append_batch` / `write_all` single-write batching, and Criterion benchmarks covering `execute_add`, `cancel_by_participant`, and `append_batch`.
+- Streaming bounded-memory Python codecs (`iter_wal_frames(allow_truncated_tail=...)`, `WalBuilder` enhancements) and `examples/lobster_csv_to_cwal.py` LOBSTER workflow, alongside `chronicle_lob.repair`, `depth`, and `diff` SDK wrappers.
+- Interactive 4-panel WebAssembly X-Ray workbench (`playground/`, hosted in the documentation book) with live SVG depth/bitmap/slippage diagrams, `CWAL` torn-tail corruption & repair playback, and `CSNP` snapshot framing inspection.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
