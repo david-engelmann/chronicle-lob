@@ -144,3 +144,47 @@ fn alloc_snapshot_encode_and_save_buffer_reuse() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn alloc_wal_append_batch_zero_steady_state() {
+    let commands = [
+        WalCommand::Add {
+            order_id: OrderId(1),
+            participant: ParticipantId(1),
+            side: Side::Bid,
+            order_type: OrderType::Limit,
+            stp: None,
+            price: 100,
+            qty: 1,
+        },
+        WalCommand::Amend {
+            order_id: OrderId(1),
+            new_price: 101,
+            new_qty: 2,
+        },
+        WalCommand::Cancel {
+            order_id: OrderId(1),
+        },
+    ];
+    let mut writer = WalWriter::new(NullSink, SyncPolicy::Never);
+    writer
+        .append_batch([(&commands[0], 1), (&commands[1], 2), (&commands[2], 3)])
+        .expect("warm batch encode buffer");
+    let before = ALLOCATIONS.with(Cell::get);
+    let mut seq = 4u64;
+    for _ in 0..200 {
+        let s0 = seq;
+        let s1 = seq + 1;
+        let s2 = seq + 2;
+        seq += 3;
+        writer
+            .append_batch([(&commands[0], s0), (&commands[1], s1), (&commands[2], s2)])
+            .expect("steady-state append_batch");
+    }
+    let after = ALLOCATIONS.with(Cell::get);
+    assert_eq!(
+        after - before,
+        0,
+        "200 steady-state append_batch calls must not allocate"
+    );
+}

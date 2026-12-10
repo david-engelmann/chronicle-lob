@@ -14,6 +14,7 @@ cargo build --locked -p chronicle-lob-cli --bin chronicle-cli
 | --- | --- | --- |
 | [`market_session_and_replay.py`](market_session_and_replay.py) | Python SDK (`chronicle_lob`) + `chronicle-cli` | Encodes a multi-participant session (`Limit`, `PostOnly`, `Ioc`, `Amend`, `Cancel`, and `CancelByParticipant`) with `WalBuilder`, verifies `CWAL` v1 frames via `read_wal_frames`, writes an atomic `CSNP` v1 snapshot, validates `read_snapshot_header`, replays deterministic execution events across a snapshot seam, and asserts exact book invariants. |
 | [`l3_market_replay.py`](l3_market_replay.py) | Python SDK (`chronicle_lob`) + `chronicle-cli inspect` | Inspects a `CWAL` v1 log and `CSNP` v1 snapshot via `chronicle_lob.inspect`, replays an L3 FIFO session across priority-resetting amends, and asserts exact trade fills. |
+| [`lobster_csv_to_cwal.py`](lobster_csv_to_cwal.py) | Python SDK (`chronicle_lob`) + `scan_wal` / `depth` / `diff` | Converts LOBSTER-format CSV order messages into a `CWAL` v1 log with `WalBuilder`, validates frames in bounded memory via `scan_wal`, queries point-in-time `depth(at_seq=...)`, and diffs two `CSNP` v1 snapshots via `diff`. |
 | [`crash_recovery_drill.sh`](crash_recovery_drill.sh) | `chronicle-cli` (`sh` + `mktemp -d`) | Simulates an interrupted `CWAL` v1 trailing frame write, verifies clean crash-boundary truncation (`discarded=19`, exit `0`) versus mid-log corruption detection (exit `1`), executes an atomic `checkpoint` with log archiving, replays continuation frames across the checkpoint seam, and runs `bench --json`. |
 
 Run the top-level drills directly:
@@ -21,6 +22,7 @@ Run the top-level drills directly:
 ```sh
 python3 examples/market_session_and_replay.py
 python3 examples/l3_market_replay.py
+python3 examples/lobster_csv_to_cwal.py
 sh examples/crash_recovery_drill.sh
 ```
 
@@ -29,6 +31,7 @@ Each drill asserts its own results and prints one summary line when every check 
 ```text
 session ok: frames=7 raw_bytes=472 snapshot_bytes=13948 trades=2 post_seam_seq=8
 l3 replay ok: frames=8 fills=2 live_orders=3
+lobster cwal ok: frames=7 mid_best=1000000x200 final_best_ask=1000200x40 diff_changed=2
 crash recovery drill ok: discarded=19 corrupt_exit=1 checkpoint_seq=4 bench_ops=1000
 ```
 

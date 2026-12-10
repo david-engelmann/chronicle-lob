@@ -428,6 +428,7 @@ jobs:
           python3 -m unittest discover -s python/tests -v
           python3 examples/market_session_and_replay.py
           python3 examples/l3_market_replay.py
+          python3 examples/lobster_csv_to_cwal.py
           sh examples/crash_recovery_drill.sh
 
   deny:

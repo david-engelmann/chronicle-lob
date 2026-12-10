@@ -184,8 +184,15 @@ chronicle-cli repair --wal session.wal --json
 # Inspect headers, sequence bounds, and command counts for a WAL or snapshot
 chronicle-cli inspect session.wal --json
 
-# Replay deterministic execution events from a snapshot checkpoint
-chronicle-cli replay --wal session.wal --snapshot session.snap
+# Reconstruct point-in-time L2 depth at seq 100 or directly from a snapshot
+chronicle-cli depth --wal session.wal --snapshot session.snap --at-seq 100 --json
+chronicle-cli depth --snapshot session.snap --json
+
+# Structurally compare two CSNP v1 snapshots (exit 0 identical, 1 different, 2 usage/corrupt)
+chronicle-cli diff before.snap after.snap --json
+
+# Replay deterministic execution events (text or streaming NDJSON)
+chronicle-cli replay --wal session.wal --snapshot session.snap --json
 
 # Roll an atomic checkpoint snapshot and archive the covered WAL segment
 chronicle-cli checkpoint --wal session.wal --snapshot session.snap --out session.snap
@@ -248,7 +255,7 @@ Recorded on GitHub-hosted `ubuntu-latest` (Criterion 0.8.2 slope estimates, `wor
 | --- | --- | --- |
 | [`chronicle-core`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-core/README.md) | [crates.io](https://crates.io/crates/chronicle-core) · [docs.rs](https://docs.rs/chronicle-core) | Zero-dependency matching engine, 64-ary bitmaps, SoA arena, and `EventBuffer` (`#![forbid(unsafe_code)]`). |
 | [`chronicle-wal`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-wal/README.md) | [crates.io](https://crates.io/crates/chronicle-wal) · [docs.rs](https://docs.rs/chronicle-wal) | `CWAL` v1 writer/scanner, atomic `CSNP` v1 snapshots, and ~8 KiB streaming crash recovery (`std` only). |
-| [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `inspect`, `bench`, `completions`). |
+| [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `depth`, `diff`, `inspect`, `bench`, `completions`) with `--json` across commands. |
 | [`chronicle-lob`](https://pypi.org/project/chronicle-lob/) | [PyPI](https://pypi.org/project/chronicle-lob/) | Pure-Python `CWAL` / `CSNP` binary codecs and typed `chronicle-cli` SDK. |
 
 - **Specifications.** [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) · [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) · [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md)

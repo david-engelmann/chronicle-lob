@@ -38,6 +38,7 @@ examples:
 	cargo build --locked -p chronicle-lob-cli --bin chronicle-cli
 	python3 examples/market_session_and_replay.py
 	python3 examples/l3_market_replay.py
+	python3 examples/lobster_csv_to_cwal.py
 	sh examples/crash_recovery_drill.sh
 
 book:

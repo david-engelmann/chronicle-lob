@@ -71,12 +71,56 @@ fn depth_book() -> (Book, Vec<DepthLevel>) {
     (book, out)
 }
 
+fn sparse_depth_book(grid_len: u32, stride: u64) -> (Book, Vec<DepthLevel>) {
+    let mut book = Book::new(BookConfig {
+        max_orders: 1024,
+        grid_len,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    })
+    .expect("sparse book");
+    let mut storage: Vec<ExecutionEvent> = Vec::with_capacity(64);
+    for level in 0..100u64 {
+        let mut events = EventBuffer::new(&mut storage);
+        book.add_order(
+            OrderId(level + 1),
+            ParticipantId(3),
+            Side::Bid,
+            OrderType::Limit,
+            1 + level * stride,
+            10,
+            None,
+            &mut events,
+        )
+        .expect("setup sparse bid rests");
+        storage.clear();
+    }
+    let out = vec![
+        DepthLevel {
+            price: 0,
+            total_qty: 0,
+            order_count: 0,
+        };
+        100
+    ];
+    (book, out)
+}
+
 fn bench_depth(c: &mut Criterion) {
     let (book, mut out) = depth_book();
+    let (sparse3, mut out3) = sparse_depth_book(131_072, 1_024);
+    let (sparse4, mut out4) = sparse_depth_book(4_194_304, 32_768);
     let mut group = c.benchmark_group("depth");
     group.throughput(Throughput::Elements(100));
     group.bench_function("depth_100_levels", |b| {
         b.iter(|| black_box(book.depth(Side::Bid, 100, black_box(&mut out))));
+    });
+    group.bench_function("depth_100_levels_sparse_depth3_131k", |b| {
+        b.iter(|| black_box(sparse3.depth(Side::Bid, 100, black_box(&mut out3))));
+    });
+    group.bench_function("depth_100_levels_sparse_depth4_4m", |b| {
+        b.iter(|| black_box(sparse4.depth(Side::Bid, 100, black_box(&mut out4))));
     });
     group.finish();
 }

@@ -398,6 +398,111 @@ class ChronicleLobSdkTests(unittest.TestCase):
         self.assertIsNotNone(lat.p99_ns)
         self.assertIsNotNone(lat.p99_99_ns)
 
+    def test_streaming_scan_wal_depth_and_diff(self) -> None:
+        config = chronicle_lob.BookSpec(
+            max_orders=64,
+            grid_len=640,
+            tick_size=1,
+            grid_start_tick=1,
+            default_stp="cancel-incoming",
+        )
+        builder = chronicle_lob.WalBuilder()
+        builder.add(order_id=1, participant=10, side="bid", price=100, qty=5)
+        builder.add(order_id=2, participant=20, side="bid", price=99, qty=8)
+        builder.add(order_id=3, participant=30, side="ask", price=102, qty=4)
+        builder.amend(order_id=1, new_price=100, new_qty=9)
+        clean_bytes = builder.to_bytes()
+
+        # 1. Clean scan_wal + torn header + torn payload + corrupt tail + CRC mismatch.
+        clean_scan = chronicle_lob.scan_wal(clean_bytes)
+        self.assertEqual(clean_scan.frame_count, 4)
+        self.assertEqual(clean_scan.first_seq, 1)
+        self.assertEqual(clean_scan.last_seq, 4)
+        self.assertEqual(clean_scan.valid_bytes, len(clean_bytes))
+        self.assertEqual(clean_scan.discarded_trailing_bytes, 0)
+
+        # Appending a 10-byte valid frame prefix OR a full header + short payload is a torn tail.
+        extra = chronicle_lob.WalBuilder(start_seq=5)
+        extra.cancel(order_id=2)
+        extra_bytes = extra.to_bytes()
+        for cut in (10, 36):
+            torn = clean_bytes + extra_bytes[:cut]
+            scan = chronicle_lob.scan_wal(torn)
+            self.assertEqual(scan.frame_count, 4)
+            self.assertEqual(scan.valid_bytes, len(clean_bytes))
+            self.assertEqual(scan.discarded_trailing_bytes, cut)
+            streamed = list(chronicle_lob.iter_wal_frames(torn, allow_truncated_tail=True))
+            self.assertEqual(len(streamed), 4)
+            with self.assertRaises(chronicle_lob.ChronicleError):
+                chronicle_lob.read_wal_frames(torn)
+
+        # Bad magic in tail raises ChronicleError even with scan_wal / allow_truncated_tail.
+        with self.assertRaisesRegex(chronicle_lob.ChronicleError, r"bad magic"):
+            chronicle_lob.scan_wal(clean_bytes + b"BAD\x00\x01")
+
+        # CRC bit-flip inside payload fails cleanly.
+        damaged = bytearray(clean_bytes)
+        damaged[40] ^= 0x01
+        with self.assertRaisesRegex(chronicle_lob.ChronicleError, r"CRC32C mismatch"):
+            chronicle_lob.scan_wal(bytes(damaged))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            wal_path = builder.write(tmp_dir / "session.wal")
+
+            # Streaming file iteration handles torn tail from disk too.
+            torn_path = tmp_dir / "torn.wal"
+            torn_path.write_bytes(clean_bytes + extra_bytes[:36])
+            self.assertEqual(chronicle_lob.scan_wal(torn_path).discarded_trailing_bytes, 36)
+            self.assertEqual(
+                len(list(chronicle_lob.iter_wal_frames(torn_path, allow_truncated_tail=True))),
+                4,
+            )
+
+            # depth() at intermediate sequence vs final vs standalone snapshot.
+            mid_depth = chronicle_lob.depth(wal_path, config=config, at_seq=2, levels=5)
+            self.assertEqual(mid_depth.seq, 2)
+            self.assertEqual(mid_depth.live_orders, 2)
+            self.assertEqual(mid_depth.best_bid, (100, 5))
+            self.assertIsNone(mid_depth.best_ask)
+            self.assertEqual(len(mid_depth.bids), 2)
+
+            end_depth = chronicle_lob.depth(wal_path, config=config)
+            self.assertEqual(end_depth.seq, 4)
+            self.assertEqual(end_depth.best_bid, (100, 9))
+            self.assertEqual(end_depth.best_ask, (102, 4))
+
+            snap_a = tmp_dir / "a.csnp"
+            snap_b = tmp_dir / "b.csnp"
+            snap_c = tmp_dir / "c.csnp"
+            chronicle_lob.snapshot(wal_path, snap_a, config=config)
+            snap_b.write_bytes(snap_a.read_bytes())
+
+            # Snapshot depth without --wal.
+            snap_depth = chronicle_lob.depth(snapshot_path=snap_a)
+            self.assertEqual(snap_depth, end_depth)
+
+            # Build another snapshot with order 1 amended differently for diff().
+            builder_c = chronicle_lob.WalBuilder()
+            builder_c.add(order_id=1, participant=10, side="bid", price=100, qty=5)
+            builder_c.add(order_id=2, participant=20, side="bid", price=99, qty=8)
+            builder_c.add(order_id=3, participant=30, side="ask", price=102, qty=4)
+            wal_c = builder_c.write(tmp_dir / "c.wal")
+            chronicle_lob.snapshot(wal_c, snap_c, config=config)
+
+            same_diff = chronicle_lob.diff(snap_a, snap_b)
+            self.assertTrue(same_diff.identical)
+            self.assertEqual(same_diff.exit_code, 0)
+            self.assertEqual(same_diff.changed_orders, ())
+
+            changed_diff = chronicle_lob.diff(snap_c, snap_a)
+            self.assertFalse(changed_diff.identical)
+            self.assertEqual(changed_diff.exit_code, 1)
+            self.assertEqual(len(changed_diff.changed_orders), 1)
+            self.assertEqual(changed_diff.changed_orders[0].order_id, 1)
+            self.assertEqual(changed_diff.changed_orders[0].left.qty, 5)
+            self.assertEqual(changed_diff.changed_orders[0].right.qty, 9)
+
 
 if __name__ == "__main__":
     unittest.main()
