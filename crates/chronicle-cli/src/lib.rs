@@ -1004,6 +1004,27 @@ pub fn write_event(out: &mut impl Write, event: &ExecutionEvent) -> io::Result<(
         ExecutionEvent::SelfTradePrevented { seq, order_id } => {
             writeln!(out, "{seq} self-trade-prevented order={}", order_id.0)
         }
+        ExecutionEvent::IcebergReplenished {
+            seq,
+            order_id,
+            visible_qty,
+            hidden_qty,
+        } => writeln!(
+            out,
+            "{seq} iceberg-replenished order={} visible={visible_qty} hidden={hidden_qty}",
+            order_id.0
+        ),
+        ExecutionEvent::PhaseChanged { seq, phase } => {
+            writeln!(out, "{seq} phase-changed phase={phase:?}")
+        }
+        ExecutionEvent::AuctionUncrossed {
+            seq,
+            clearing_price,
+            matched_qty,
+        } => writeln!(
+            out,
+            "{seq} auction-uncrossed price={clearing_price} matched={matched_qty}"
+        ),
     }
 }
 
@@ -1014,7 +1035,13 @@ pub fn write_event(out: &mut impl Write, event: &ExecutionEvent) -> io::Result<(
 ///
 /// Propagates any [`io::Error`] returned while writing to `out`.
 pub fn write_event_json(out: &mut impl Write, event: &ExecutionEvent) -> io::Result<()> {
-    let val = match event {
+    let val = event_to_json(event);
+    serde_json::to_writer(&mut *out, &val).map_err(io::Error::other)?;
+    out.write_all(b"\n")
+}
+
+fn event_to_json(event: &ExecutionEvent) -> serde_json::Value {
+    match event {
         ExecutionEvent::Accepted { seq, order_id } => serde_json::json!({
             "type": "event",
             "seq": seq,
@@ -1083,9 +1110,37 @@ pub fn write_event_json(out: &mut impl Write, event: &ExecutionEvent) -> io::Res
             "kind": "self-trade-prevented",
             "order": order_id.0,
         }),
-    };
-    serde_json::to_writer(&mut *out, &val).map_err(io::Error::other)?;
-    out.write_all(b"\n")
+        ExecutionEvent::IcebergReplenished {
+            seq,
+            order_id,
+            visible_qty,
+            hidden_qty,
+        } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "iceberg-replenished",
+            "order": order_id.0,
+            "visible": visible_qty,
+            "hidden": hidden_qty,
+        }),
+        ExecutionEvent::PhaseChanged { seq, phase } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "phase-changed",
+            "phase": format!("{phase:?}"),
+        }),
+        ExecutionEvent::AuctionUncrossed {
+            seq,
+            clearing_price,
+            matched_qty,
+        } => serde_json::json!({
+            "type": "event",
+            "seq": seq,
+            "kind": "auction-uncrossed",
+            "clearing_price": clearing_price,
+            "matched_qty": matched_qty,
+        }),
+    }
 }
 
 /// Streaming sequence continuity check shared by replay and verify:
@@ -2354,6 +2409,7 @@ pub fn inspect(path: &Path) -> Result<InspectSummary, VerifyError> {
             WalCommand::Cancel { .. } => cancel_count += 1,
             WalCommand::CancelByParticipant { .. } => cancel_by_participant_count += 1,
             WalCommand::Amend { .. } => amend_count += 1,
+            WalCommand::EnterOpeningAuction | WalCommand::UncrossOpeningAuction { .. } => {}
         }
         Ok(())
     }) {
@@ -2516,9 +2572,9 @@ fn run_completions(sub: &ArgMatches) -> ExitCode {
 }
 
 /// Parse `args` (including `argv[0]`) and execute the selected `chronicle-cli`
-/// subcommand, returning its process [`ExitCode`] without calling
+/// subcommand, returning its numeric POSIX exit code without calling
 /// `std::process::exit`.
-pub fn run_cli<I, T>(args: I) -> ExitCode
+pub fn run_cli_code<I, T>(args: I) -> u8
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
@@ -2527,11 +2583,10 @@ where
         Ok(matches) => matches,
         Err(err) => {
             let _ = err.print();
-            let code = u8::try_from(err.exit_code()).unwrap_or(2);
-            return ExitCode::from(code);
+            return u8::try_from(err.exit_code()).unwrap_or(2);
         }
     };
-    match matches.subcommand() {
+    let code = match matches.subcommand() {
         Some(("replay", sub)) => run_replay(sub),
         Some(("verify", sub)) => run_verify(sub),
         Some(("repair", sub)) => run_repair(sub),
@@ -2543,7 +2598,25 @@ where
         Some(("bench", sub)) => run_bench(sub),
         Some(("completions", sub)) => run_completions(sub),
         _ => ExitCode::from(2),
+    };
+    if code == ExitCode::SUCCESS {
+        0
+    } else if code == ExitCode::from(1) {
+        1
+    } else {
+        2
     }
+}
+
+/// Parse `args` (including `argv[0]`) and execute the selected `chronicle-cli`
+/// subcommand, returning its process [`ExitCode`] without calling
+/// `std::process::exit`.
+pub fn run_cli<I, T>(args: I) -> ExitCode
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    ExitCode::from(run_cli_code(args))
 }
 
 #[cfg(doctest)]

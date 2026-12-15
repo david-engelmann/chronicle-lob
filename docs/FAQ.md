@@ -22,7 +22,7 @@ Dedicated integration tests (`alloc_zero_steady_state_1m_ops` in `chronicle-core
 
 ## Why does the write-ahead log store accepted commands instead of execution events?
 
-Persisting accepted `WalCommand` frames (`Add`, `Cancel`, `CancelByParticipant`, `Amend`) rather than derived `ExecutionEvent` streams keeps every frame compact and fixed-width (`48` to `72` bytes including the 32-byte `CWAL` v1 header). Because `chronicle-core` is strictly deterministic (`INV-DET-1`), replaying the accepted command log from either a fresh `BookConfig` or an earlier `CSNP` v1 snapshot reconstructs both the exact resting book state and the exact execution event stream (`INV-WAL-5`).
+Persisting accepted `WalCommand` frames (`Add`, `AddIceberg`, `Cancel`, `CancelByParticipant`, `Amend`, `EnterOpeningAuction`, `UncrossOpeningAuction`) rather than derived `ExecutionEvent` streams keeps every frame compact and fixed-width (`40` to `80` bytes including the 32-byte `CWAL` v1 header). Because `chronicle-core` is strictly deterministic (`INV-DET-1`), replaying the accepted command log from either a fresh `BookConfig` or an earlier `CSNP` v1/v2 snapshot reconstructs both the exact resting book state and the exact execution event stream (`INV-WAL-5`).
 
 Rejected commands mutate nothing and consume no sequence number (`INV-ORD-4`), so they are never appended to the write-ahead log.
 

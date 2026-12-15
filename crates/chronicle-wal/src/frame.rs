@@ -32,6 +32,12 @@ pub const KIND_CANCEL: u8 = 2;
 pub const KIND_CANCEL_BY_PARTICIPANT: u8 = 3;
 /// Frame kind for an amend command.
 pub const KIND_AMEND: u8 = 4;
+/// Frame kind for adding an iceberg order (`KIND_ADD` layout + `display_qty: u64`).
+pub const KIND_ADD_ICEBERG: u8 = 5;
+/// Frame kind for transitioning to `SessionPhase::OpeningAuction`.
+pub const KIND_ENTER_AUCTION: u8 = 6;
+/// Frame kind for uncrossing an opening auction into `SessionPhase::Continuous`.
+pub const KIND_UNCROSS_AUCTION: u8 = 7;
 
 /// Payload width of an add frame.
 pub const ADD_PAYLOAD_LEN: usize = 40;
@@ -41,6 +47,12 @@ pub const CANCEL_PAYLOAD_LEN: usize = 16;
 pub const CANCEL_BY_PARTICIPANT_PAYLOAD_LEN: usize = 16;
 /// Payload width of an amend frame.
 pub const AMEND_PAYLOAD_LEN: usize = 32;
+/// Payload width of an iceberg add frame.
+pub const ADD_ICEBERG_PAYLOAD_LEN: usize = 48;
+/// Payload width of an enter-auction frame.
+pub const ENTER_AUCTION_PAYLOAD_LEN: usize = 8;
+/// Payload width of an uncross-auction frame.
+pub const UNCROSS_AUCTION_PAYLOAD_LEN: usize = 16;
 
 /// One accepted book command, mirroring the four `Book` command
 /// methods field for field.
@@ -88,6 +100,13 @@ pub enum WalCommand {
         /// New remaining quantity.
         new_qty: u64,
     },
+    /// Transition into `OpeningAuction`, as `Book::enter_opening_auction`.
+    EnterOpeningAuction,
+    /// Uncross an opening auction, as `Book::uncross_opening_auction`.
+    UncrossOpeningAuction {
+        /// Optional reference price tie-breaker.
+        reference_price: Option<u64>,
+    },
 }
 
 impl WalCommand {
@@ -95,10 +114,16 @@ impl WalCommand {
     #[must_use]
     pub const fn kind(&self) -> u8 {
         match self {
+            Self::Add {
+                order_type: OrderType::Iceberg { .. },
+                ..
+            } => KIND_ADD_ICEBERG,
             Self::Add { .. } => KIND_ADD,
             Self::Cancel { .. } => KIND_CANCEL,
             Self::CancelByParticipant { .. } => KIND_CANCEL_BY_PARTICIPANT,
             Self::Amend { .. } => KIND_AMEND,
+            Self::EnterOpeningAuction => KIND_ENTER_AUCTION,
+            Self::UncrossOpeningAuction { .. } => KIND_UNCROSS_AUCTION,
         }
     }
 
@@ -106,10 +131,16 @@ impl WalCommand {
     #[must_use]
     pub const fn payload_len(&self) -> usize {
         match self {
+            Self::Add {
+                order_type: OrderType::Iceberg { .. },
+                ..
+            } => ADD_ICEBERG_PAYLOAD_LEN,
             Self::Add { .. } => ADD_PAYLOAD_LEN,
             Self::Cancel { .. } => CANCEL_PAYLOAD_LEN,
             Self::CancelByParticipant { .. } => CANCEL_BY_PARTICIPANT_PAYLOAD_LEN,
             Self::Amend { .. } => AMEND_PAYLOAD_LEN,
+            Self::EnterOpeningAuction => ENTER_AUCTION_PAYLOAD_LEN,
+            Self::UncrossOpeningAuction { .. } => UNCROSS_AUCTION_PAYLOAD_LEN,
         }
     }
 
@@ -148,6 +179,10 @@ impl WalCommand {
                 new_price,
                 new_qty,
             } => book.amend_order(order_id, new_price, new_qty, events),
+            Self::EnterOpeningAuction => book.enter_opening_auction(events),
+            Self::UncrossOpeningAuction { reference_price } => {
+                book.uncross_opening_auction(reference_price, events)
+            }
         }
     }
 }
@@ -217,6 +252,9 @@ pub fn encode_frame_append(command: &WalCommand, seq: u64, out: &mut Vec<u8>) {
             payload[14] = stp.map_or(255, stp_to_byte);
             payload[16..24].copy_from_slice(&price.to_le_bytes());
             payload[24..32].copy_from_slice(&qty.to_le_bytes());
+            if let OrderType::Iceberg { display_qty } = order_type {
+                payload[40..48].copy_from_slice(&display_qty.to_le_bytes());
+            }
         }
         WalCommand::Cancel { order_id } => {
             payload[0..8].copy_from_slice(&order_id.0.to_le_bytes());
@@ -232,6 +270,13 @@ pub fn encode_frame_append(command: &WalCommand, seq: u64, out: &mut Vec<u8>) {
             payload[0..8].copy_from_slice(&order_id.0.to_le_bytes());
             payload[8..16].copy_from_slice(&new_price.to_le_bytes());
             payload[16..24].copy_from_slice(&new_qty.to_le_bytes());
+        }
+        WalCommand::EnterOpeningAuction => {}
+        WalCommand::UncrossOpeningAuction { reference_price } => {
+            if let Some(ref_price) = reference_price {
+                payload[0] = 1;
+                payload[8..16].copy_from_slice(&ref_price.to_le_bytes());
+            }
         }
     }
     let crc = frame_crc(&buf[0..28], &buf[HEADER_LEN..frame_len]);
@@ -336,6 +381,9 @@ pub fn parse_frame(bytes: &[u8], offset: u64) -> Result<FrameParse, WalError> {
         KIND_CANCEL => CANCEL_PAYLOAD_LEN,
         KIND_CANCEL_BY_PARTICIPANT => CANCEL_BY_PARTICIPANT_PAYLOAD_LEN,
         KIND_AMEND => AMEND_PAYLOAD_LEN,
+        KIND_ADD_ICEBERG => ADD_ICEBERG_PAYLOAD_LEN,
+        KIND_ENTER_AUCTION => ENTER_AUCTION_PAYLOAD_LEN,
+        KIND_UNCROSS_AUCTION => UNCROSS_AUCTION_PAYLOAD_LEN,
         _ => {
             return Err(corrupt(offset, WalCorruption::UnknownKind { found: kind }));
         }
@@ -410,7 +458,13 @@ fn fragment_verdict(bytes: &[u8], offset: u64) -> Result<FrameParse, WalError> {
             6 => byte != 32,
             20 => !matches!(
                 byte,
-                KIND_ADD | KIND_CANCEL | KIND_CANCEL_BY_PARTICIPANT | KIND_AMEND
+                KIND_ADD
+                    | KIND_CANCEL
+                    | KIND_CANCEL_BY_PARTICIPANT
+                    | KIND_AMEND
+                    | KIND_ADD_ICEBERG
+                    | KIND_ENTER_AUCTION
+                    | KIND_UNCROSS_AUCTION
             ),
             _ => false,
         };
@@ -454,7 +508,8 @@ fn partial_u16(bytes: &[u8], at: usize) -> u16 {
 /// and the defined value sets of its coded fields.
 fn decode_payload(kind: u8, payload: &[u8], offset: u64) -> Result<WalCommand, WalError> {
     match kind {
-        KIND_ADD => decode_add(payload, offset),
+        KIND_ADD => decode_add(payload, offset, false),
+        KIND_ADD_ICEBERG => decode_add(payload, offset, true),
         KIND_CANCEL => {
             if payload[8..16] != [0u8; 8] {
                 return Err(corrupt(
@@ -481,8 +536,7 @@ fn decode_payload(kind: u8, payload: &[u8], offset: u64) -> Result<WalCommand, W
                 participant: ParticipantId(read_u32(payload, 0)),
             })
         }
-        _ => {
-            // KIND_AMEND is the only remaining known kind.
+        KIND_AMEND => {
             if payload[24..32] != [0u8; 8] {
                 return Err(corrupt(
                     offset,
@@ -497,11 +551,56 @@ fn decode_payload(kind: u8, payload: &[u8], offset: u64) -> Result<WalCommand, W
                 new_qty: read_u64(payload, 16),
             })
         }
+        KIND_ENTER_AUCTION => {
+            if payload != [0u8; ENTER_AUCTION_PAYLOAD_LEN] {
+                return Err(corrupt(
+                    offset,
+                    WalCorruption::NonZeroReserved {
+                        field: "enter_auction.reserved",
+                    },
+                ));
+            }
+            Ok(WalCommand::EnterOpeningAuction)
+        }
+        _ => {
+            // KIND_UNCROSS_AUCTION
+            if payload[1..8] != [0u8; 7] {
+                return Err(corrupt(
+                    offset,
+                    WalCorruption::NonZeroReserved {
+                        field: "uncross_auction.reserved",
+                    },
+                ));
+            }
+            let reference_price = match payload[0] {
+                0 => {
+                    if payload[8..16] != [0u8; 8] {
+                        return Err(corrupt(
+                            offset,
+                            WalCorruption::NonZeroReserved {
+                                field: "uncross_auction.ref_price",
+                            },
+                        ));
+                    }
+                    None
+                }
+                1 => Some(read_u64(payload, 8)),
+                _ => {
+                    return Err(corrupt(
+                        offset,
+                        WalCorruption::BadPayloadField {
+                            field: "uncross_auction.has_ref",
+                        },
+                    ));
+                }
+            };
+            Ok(WalCommand::UncrossOpeningAuction { reference_price })
+        }
     }
 }
 
-/// Decode an add payload (kind 1) into its command.
-fn decode_add(payload: &[u8], offset: u64) -> Result<WalCommand, WalError> {
+/// Decode an add payload (kind 1 or kind 5) into its command.
+fn decode_add(payload: &[u8], offset: u64, is_iceberg: bool) -> Result<WalCommand, WalError> {
     if payload[15] != 0 {
         return Err(corrupt(
             offset,
@@ -520,11 +619,14 @@ fn decode_add(payload: &[u8], offset: u64) -> Result<WalCommand, WalError> {
     }
     let side = side_from_byte(payload[12])
         .ok_or_else(|| corrupt(offset, WalCorruption::BadPayloadField { field: "add.side" }))?;
-    let order_type = match payload[13] {
-        0 => OrderType::Limit,
-        1 => OrderType::Ioc,
-        2 => OrderType::Fok,
-        3 => OrderType::PostOnly,
+    let order_type = match (is_iceberg, payload[13]) {
+        (false, 0) => OrderType::Limit,
+        (false, 1) => OrderType::Ioc,
+        (false, 2) => OrderType::Fok,
+        (false, 3) => OrderType::PostOnly,
+        (true, 4) => OrderType::Iceberg {
+            display_qty: read_u64(payload, 40),
+        },
         _ => {
             return Err(corrupt(
                 offset,
@@ -604,6 +706,7 @@ pub const fn order_type_to_byte(order_type: OrderType) -> u8 {
         OrderType::Ioc => 1,
         OrderType::Fok => 2,
         OrderType::PostOnly => 3,
+        OrderType::Iceberg { .. } => 4,
     }
 }
 
@@ -784,6 +887,31 @@ mod tests {
                     qty: 1,
                 },
                 5,
+            ),
+            (
+                WalCommand::Add {
+                    order_id: OrderId(7),
+                    participant: ParticipantId(2),
+                    side: Side::Ask,
+                    order_type: OrderType::Iceberg { display_qty: 3 },
+                    stp: Some(StpPolicy::CancelIncoming),
+                    price: 60,
+                    qty: 10,
+                },
+                6,
+            ),
+            (WalCommand::EnterOpeningAuction, 7),
+            (
+                WalCommand::UncrossOpeningAuction {
+                    reference_price: Some(58),
+                },
+                8,
+            ),
+            (
+                WalCommand::UncrossOpeningAuction {
+                    reference_price: None,
+                },
+                9,
             ),
         ];
         let mut buf = Vec::new();

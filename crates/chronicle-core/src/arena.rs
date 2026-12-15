@@ -28,8 +28,12 @@ pub struct Arena {
     pub participant: Vec<u32>,
     /// Dense tick index per slot.
     pub price_idx: Vec<u32>,
-    /// Remaining quantity per slot.
+    /// Remaining visible quantity per slot.
     pub qty: Vec<u64>,
+    /// Remaining hidden reserve quantity per slot (`0` for non-iceberg orders).
+    pub hidden_qty: Vec<u64>,
+    /// Configured visible replenishment peak per slot (`0` for non-iceberg orders).
+    pub peak_qty: Vec<u64>,
     /// Side encoding per slot (see `Side::as_u8`).
     pub side: Vec<u8>,
     /// State per slot: free, live, or retired.
@@ -68,6 +72,8 @@ impl Arena {
             participant: vec![0; n],
             price_idx: vec![0; n],
             qty: vec![0; n],
+            hidden_qty: vec![0; n],
+            peak_qty: vec![0; n],
             side: vec![0; n],
             state: vec![STATE_FREE; n],
             prev: vec![NIL; n],
@@ -156,6 +162,8 @@ impl Arena {
         self.participant[s] = 0;
         self.price_idx[s] = 0;
         self.qty[s] = 0;
+        self.hidden_qty[s] = 0;
+        self.peak_qty[s] = 0;
         self.side[s] = 0;
         self.prev[s] = NIL;
         self.live -= 1;

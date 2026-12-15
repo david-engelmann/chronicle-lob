@@ -5,7 +5,7 @@
 //! indices, no timestamps, no pointers: event streams are comparable
 //! byte for byte across processes and across snapshot restore.
 
-use crate::types::OrderId;
+use crate::types::{OrderId, SessionPhase};
 
 /// Why an order was cancelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -86,6 +86,34 @@ pub enum ExecutionEvent {
         seq: u64,
         /// The incoming order whose remainder was cancelled.
         order_id: OrderId,
+    },
+    /// A resting iceberg order exhausted its visible slice and replenished
+    /// from its hidden reserve at the tail of its price level.
+    IcebergReplenished {
+        /// Command sequence number.
+        seq: u64,
+        /// The iceberg order whose slice refreshed.
+        order_id: OrderId,
+        /// New displayed visible quantity.
+        visible_qty: u64,
+        /// Remaining hidden reserve quantity after replenishment.
+        hidden_qty: u64,
+    },
+    /// Trading session phase transitioned cleanly.
+    PhaseChanged {
+        /// Command sequence number.
+        seq: u64,
+        /// The new session phase now active on the book.
+        phase: SessionPhase,
+    },
+    /// Opening call auction uncrossed into continuous trading.
+    AuctionUncrossed {
+        /// Command sequence number.
+        seq: u64,
+        /// Uniform clearing price executed for all auction fills.
+        clearing_price: u64,
+        /// Total matched quantity executed across both sides.
+        matched_qty: u64,
     },
 }
 

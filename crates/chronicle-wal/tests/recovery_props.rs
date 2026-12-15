@@ -167,15 +167,16 @@ fn apply(
 
 fn arb_command() -> impl Strategy<Value = WalCommand> {
     prop_oneof![
-        (
+        4 => (
             1u64..=12,
             1u32..=3,
             prop::bool::ANY,
-            0u8..4,
+            0u8..5,
             95u64..=106,
-            1u64..=12
+            1u64..=12,
+            1u64..=4,
         )
-            .prop_map(|(id, participant, ask, kind, price, qty)| WalCommand::Add {
+            .prop_map(|(id, participant, ask, kind, price, qty, display)| WalCommand::Add {
                 order_id: OrderId(id),
                 participant: ParticipantId(participant),
                 side: if ask { Side::Ask } else { Side::Bid },
@@ -183,23 +184,29 @@ fn arb_command() -> impl Strategy<Value = WalCommand> {
                     0 => OrderType::Limit,
                     1 => OrderType::Ioc,
                     2 => OrderType::Fok,
-                    _ => OrderType::PostOnly,
+                    3 => OrderType::PostOnly,
+                    _ => OrderType::Iceberg {
+                        display_qty: display,
+                    },
                 },
                 stp: None,
                 price,
                 qty,
             }),
-        (1u64..=12).prop_map(|id| WalCommand::Cancel {
+        2 => (1u64..=12).prop_map(|id| WalCommand::Cancel {
             order_id: OrderId(id),
         }),
-        (1u32..=3).prop_map(|participant| WalCommand::CancelByParticipant {
+        1 => (1u32..=3).prop_map(|participant| WalCommand::CancelByParticipant {
             participant: ParticipantId(participant),
         }),
-        (1u64..=12, 95u64..=106, 1u64..=12).prop_map(|(id, price, qty)| WalCommand::Amend {
+        2 => (1u64..=12, 95u64..=106, 1u64..=12).prop_map(|(id, price, qty)| WalCommand::Amend {
             order_id: OrderId(id),
             new_price: price,
             new_qty: qty,
         }),
+        1 => Just(WalCommand::EnterOpeningAuction),
+        1 => prop::option::of(95u64..=106)
+            .prop_map(|reference_price| WalCommand::UncrossOpeningAuction { reference_price }),
     ]
 }
 

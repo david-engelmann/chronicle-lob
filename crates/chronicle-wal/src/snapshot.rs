@@ -16,8 +16,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use chronicle_core::{
-    BookConfig, BookError, LevelState, LiveOrderState, OrderId, ParticipantId, Side, SnapshotState,
-    StpPolicy,
+    BookConfig, BookError, LevelState, LiveOrderState, OrderId, ParticipantId, SessionPhase, Side,
+    SnapshotState, StpPolicy,
 };
 
 use crate::crc::snapshot_crc;
@@ -26,8 +26,11 @@ use crate::frame::{side_from_byte, stp_to_byte};
 
 /// Snapshot magic bytes, ASCII `CSNP`.
 pub const MAGIC: [u8; 4] = *b"CSNP";
-/// The only snapshot format version.
+/// Base snapshot format version.
 pub const VERSION: u16 = 1;
+/// Extended snapshot format version carrying `SessionPhase`, iceberg reserve/peak,
+/// and split bid/ask level sections.
+pub const VERSION_V2: u16 = 2;
 /// Snapshot header length in bytes.
 pub const HEADER_LEN: usize = 64;
 /// Checksum trailer length in bytes.
@@ -52,32 +55,42 @@ pub enum SaveStep {
     DirSynced,
 }
 
-/// The exact encoded length of a snapshot of `state`:
-/// 68 + 8 per slot + 20 per level + 56 per live order (section
-/// 10.2).
+/// Whether `state` uses only `CSNP` v1 features (continuous phase, single level array, zero iceberg state).
 #[must_use]
-pub const fn encoded_len(state: &SnapshotState) -> usize {
-    68 + 4 * state.generations.len()
-        + 4 * state.free_links.len()
-        + 20 * state.levels.len()
-        + 56 * state.live_orders.len()
+pub fn is_v1_compatible(state: &SnapshotState) -> bool {
+    state.phase == SessionPhase::Continuous
+        && state.ask_levels.is_empty()
+        && state.levels.iter().all(|l| l.hidden_qty == 0)
+        && state
+            .live_orders
+            .iter()
+            .all(|o| o.hidden_qty == 0 && o.peak_qty == 0)
+}
+
+/// The exact encoded length of a snapshot of `state`:
+/// v1 (`68 + 8 per slot + 20 per level + 56 per live order`) or
+/// v2 (`68 + 8 per slot + 28 per level * (1 or 2) + 72 per live order`).
+#[must_use]
+pub fn encoded_len(state: &SnapshotState) -> usize {
+    let slot_bytes = 4 * state.generations.len() + 4 * state.free_links.len();
+    if is_v1_compatible(state) {
+        68 + slot_bytes + 20 * state.levels.len() + 56 * state.live_orders.len()
+    } else {
+        let level_bytes = 28 * (state.levels.len() + state.ask_levels.len());
+        68 + slot_bytes + level_bytes + 72 * state.live_orders.len()
+    }
 }
 
 /// Encode `state` into `out`, clearing any previous content. The
 /// buffer is reused across calls, like the WAL writer's.
-///
-/// Any [`SnapshotState`] captured from a [`chronicle_core::Book`] has
-/// `next_seq >= 1`, so `last_included_seq` encodes as `next_seq - 1`.
-/// If a synthetic state with `next_seq == 0` is supplied, `last_included_seq`
-/// saturates to `0` rather than panicking, producing a `(0, 0)` sequence
-/// pair that [`decode_snapshot`] rejects with
-/// [`SnapshotCorruption::NextSeqMismatch`].
 pub fn encode_snapshot(state: &SnapshotState, out: &mut Vec<u8>) {
+    let v1 = is_v1_compatible(state);
     let total = encoded_len(state);
     out.clear();
     out.resize(total, 0);
     out[0..4].copy_from_slice(&MAGIC);
-    out[4..6].copy_from_slice(&VERSION.to_le_bytes());
+    let version = if v1 { VERSION } else { VERSION_V2 };
+    out[4..6].copy_from_slice(&version.to_le_bytes());
     out[6..8].copy_from_slice(&64u16.to_le_bytes());
     let last_included_seq = state.next_seq.saturating_sub(1);
     out[8..16].copy_from_slice(&last_included_seq.to_le_bytes());
@@ -90,7 +103,14 @@ pub fn encode_snapshot(state: &SnapshotState, out: &mut Vec<u8>) {
     out[48..52].copy_from_slice(&state.config.grid_len.to_le_bytes());
     out[52..56].copy_from_slice(&u32::from(stp_to_byte(state.config.default_stp)).to_le_bytes());
     out[56..60].copy_from_slice(&state.free_list_head.to_le_bytes());
-    // Bytes 60..64 (reserved) stay zero from the resize.
+    if !v1 {
+        out[60] = match state.phase {
+            SessionPhase::Continuous => 0,
+            SessionPhase::OpeningAuction => 1,
+        };
+        out[61] = u8::from(!state.ask_levels.is_empty());
+        // Bytes 62..64 stay zero from resize.
+    }
     let mut pos = HEADER_LEN;
     for generation in &state.generations {
         out[pos..pos + 4].copy_from_slice(&generation.to_le_bytes());
@@ -100,13 +120,20 @@ pub fn encode_snapshot(state: &SnapshotState, out: &mut Vec<u8>) {
         out[pos..pos + 4].copy_from_slice(&link.to_le_bytes());
         pos += 4;
     }
-    for level in &state.levels {
+    let level_stride = if v1 { 20 } else { 28 };
+    for level in state.levels.iter().chain(state.ask_levels.iter()) {
         out[pos..pos + 4].copy_from_slice(&level.head.to_le_bytes());
         out[pos + 4..pos + 8].copy_from_slice(&level.tail.to_le_bytes());
         out[pos + 8..pos + 16].copy_from_slice(&level.qty.to_le_bytes());
-        out[pos + 16..pos + 20].copy_from_slice(&level.count.to_le_bytes());
-        pos += 20;
+        if v1 {
+            out[pos + 16..pos + 20].copy_from_slice(&level.count.to_le_bytes());
+        } else {
+            out[pos + 16..pos + 24].copy_from_slice(&level.hidden_qty.to_le_bytes());
+            out[pos + 24..pos + 28].copy_from_slice(&level.count.to_le_bytes());
+        }
+        pos += level_stride;
     }
+    let order_stride = if v1 { 56 } else { 72 };
     for order in &state.live_orders {
         out[pos..pos + 4].copy_from_slice(&order.slot.to_le_bytes());
         out[pos + 4..pos + 8].copy_from_slice(&order.generation.to_le_bytes());
@@ -116,11 +143,13 @@ pub fn encode_snapshot(state: &SnapshotState, out: &mut Vec<u8>) {
         out[pos + 24..pos + 32].copy_from_slice(&order.qty.to_le_bytes());
         out[pos + 32] = crate::frame::side_to_byte(order.side);
         out[pos + 33] = 1; // live state byte
-        // Bytes pos + 34 .. pos + 40 (padding) and pos + 48 ..
-        // pos + 56 (reserved) stay zero from the resize.
         out[pos + 40..pos + 44].copy_from_slice(&order.prev.to_le_bytes());
         out[pos + 44..pos + 48].copy_from_slice(&order.next.to_le_bytes());
-        pos += 56;
+        if !v1 {
+            out[pos + 56..pos + 64].copy_from_slice(&order.hidden_qty.to_le_bytes());
+            out[pos + 64..pos + 72].copy_from_slice(&order.peak_qty.to_le_bytes());
+        }
+        pos += order_stride;
     }
     debug_assert_eq!(pos, total - TRAILER_LEN);
     let crc = snapshot_crc(&out[..total - TRAILER_LEN]);
@@ -166,11 +195,23 @@ pub fn decode_snapshot(bytes: &[u8], expected: &BookConfig) -> Result<SnapshotSt
         free_links.push(read_u32(bytes, pos));
         pos += 4;
     }
-    let levels = decode_levels(bytes, &mut pos, grid_len, max_orders)?;
+    let levels = decode_levels(bytes, &mut pos, grid_len, max_orders, header.version)?;
+    let ask_levels = if header.split_levels {
+        decode_levels(bytes, &mut pos, grid_len, max_orders, header.version)?
+    } else {
+        Vec::new()
+    };
     let (live_orders, live_seen) =
         decode_live_records(bytes, &mut pos, &header, &generations, &free_links)?;
     validate_free_list(&header, &generations, &free_links, &live_seen)?;
-    validate_level_lists(&levels, &live_orders, max_orders, grid_len)?;
+    validate_level_lists(
+        &levels,
+        &ask_levels,
+        &live_orders,
+        max_orders,
+        grid_len,
+        header.phase,
+    )?;
     // The checksum is validated last (section 10.4).
     let actual_len = bytes.len();
     let stored_crc = read_u32(bytes, actual_len - TRAILER_LEN);
@@ -183,23 +224,78 @@ pub fn decode_snapshot(bytes: &[u8], expected: &BookConfig) -> Result<SnapshotSt
     }
     Ok(SnapshotState {
         config: *expected,
+        phase: header.phase,
         next_seq: header.next_seq,
         generations,
         free_list_head: header.free_list_head,
         free_links,
         levels,
+        ask_levels,
         live_orders,
     })
 }
 
-/// A parsed snapshot header: the next sequence, the live record
-/// count, the free list head, and the configuration the snapshot
-/// was taken under.
+/// A parsed snapshot header: the version, phase, split-levels flag, next sequence,
+/// live count, config, and free list head.
 struct SnapshotHeader {
+    version: u16,
+    phase: SessionPhase,
+    split_levels: bool,
     next_seq: u64,
     live_count: u32,
     config: BookConfig,
     free_list_head: u32,
+}
+
+fn parse_header_flags(bytes: &[u8], version: u16) -> Result<(SessionPhase, bool), WalError> {
+    if version == VERSION {
+        if read_u32(bytes, 60) != 0 {
+            return Err(corrupt(SnapshotCorruption::NonZeroReserved {
+                field: "header.reserved",
+            }));
+        }
+        return Ok((SessionPhase::Continuous, false));
+    }
+    let phase = match bytes[60] {
+        0 => SessionPhase::Continuous,
+        1 => SessionPhase::OpeningAuction,
+        _ => {
+            return Err(corrupt(SnapshotCorruption::InvalidField { field: "phase" }));
+        }
+    };
+    let split_levels = match bytes[61] {
+        0 => false,
+        1 => true,
+        _ => {
+            return Err(corrupt(SnapshotCorruption::InvalidField {
+                field: "split_levels",
+            }));
+        }
+    };
+    if bytes[62..64] != [0u8; 2] {
+        return Err(corrupt(SnapshotCorruption::NonZeroReserved {
+            field: "header.reserved",
+        }));
+    }
+    Ok((phase, split_levels))
+}
+
+fn expected_snapshot_len(
+    version: u16,
+    split_levels: bool,
+    max_orders: u32,
+    grid_len: u32,
+    live_count: u32,
+) -> u64 {
+    if version == VERSION {
+        68u64 + 8 * u64::from(max_orders) + 20 * u64::from(grid_len) + 56 * u64::from(live_count)
+    } else {
+        let level_arrays = 1 + u64::from(split_levels);
+        68u64
+            + 8 * u64::from(max_orders)
+            + level_arrays * 28 * u64::from(grid_len)
+            + 72 * u64::from(live_count)
+    }
 }
 
 /// Read and validate the 64-byte header: the fixed fields, the
@@ -216,7 +312,7 @@ fn read_header(bytes: &[u8]) -> Result<SnapshotHeader, WalError> {
         return Err(corrupt(SnapshotCorruption::BadMagic));
     }
     let version = read_u16(bytes, 4);
-    if version != VERSION {
+    if version != VERSION && version != VERSION_V2 {
         return Err(corrupt(SnapshotCorruption::BadVersion { found: version }));
     }
     let header_len = read_u16(bytes, 6);
@@ -234,9 +330,9 @@ fn read_header(bytes: &[u8]) -> Result<SnapshotHeader, WalError> {
     let grid_len = read_u32(bytes, 48);
     let default_stp_raw = read_u32(bytes, 52);
     let free_list_head = read_u32(bytes, 56);
-    let reserved = read_u32(bytes, 60);
+    let (phase, split_levels) = parse_header_flags(bytes, version)?;
     let expected_len =
-        68u64 + 8 * u64::from(max_orders) + 20 * u64::from(grid_len) + 56 * u64::from(live_count);
+        expected_snapshot_len(version, split_levels, max_orders, grid_len, live_count);
     if expected_len != u64::try_from(actual_len).unwrap_or(0) {
         return Err(corrupt(SnapshotCorruption::SizeMismatch {
             expected: expected_len,
@@ -247,11 +343,6 @@ fn read_header(bytes: &[u8]) -> Result<SnapshotHeader, WalError> {
         return Err(corrupt(SnapshotCorruption::NextSeqMismatch {
             last_included_seq,
             next_seq,
-        }));
-    }
-    if reserved != 0 {
-        return Err(corrupt(SnapshotCorruption::NonZeroReserved {
-            field: "header.reserved",
         }));
     }
     let default_stp = match default_stp_raw {
@@ -283,6 +374,9 @@ fn read_header(bytes: &[u8]) -> Result<SnapshotHeader, WalError> {
         }));
     }
     Ok(SnapshotHeader {
+        version,
+        phase,
+        split_levels,
         next_seq,
         live_count,
         config,
@@ -297,8 +391,10 @@ fn decode_levels(
     pos: &mut usize,
     grid_len: u32,
     max_orders: u32,
+    version: u16,
 ) -> Result<Vec<LevelState>, WalError> {
     let mut levels = Vec::with_capacity(grid_len as usize);
+    let stride = if version == VERSION { 20 } else { 28 };
     for _ in 0..grid_len {
         let head = read_u32(bytes, *pos);
         let tail = read_u32(bytes, *pos + 4);
@@ -307,13 +403,19 @@ fn decode_levels(
                 field: "level list end",
             }));
         }
+        let (hidden_qty, count) = if version == VERSION {
+            (0, read_u32(bytes, *pos + 16))
+        } else {
+            (read_u64(bytes, *pos + 16), read_u32(bytes, *pos + 24))
+        };
         levels.push(LevelState {
             head,
             tail,
             qty: read_u64(bytes, *pos + 8),
-            count: read_u32(bytes, *pos + 16),
+            hidden_qty,
+            count,
         });
-        *pos += 20;
+        *pos += stride;
     }
     Ok(levels)
 }
@@ -330,102 +432,136 @@ fn decode_live_records(
     free_links: &[u32],
 ) -> Result<(Vec<LiveOrderState>, Vec<bool>), WalError> {
     let max_orders = header.config.max_orders;
-    let grid_len = header.config.grid_len;
     let mut live_orders = Vec::with_capacity(header.live_count as usize);
     let mut live_seen = vec![false; max_orders as usize];
     let mut seen_order_ids = BTreeSet::new();
     let mut previous_slot: Option<u32> = None;
+    let stride = if header.version == VERSION { 56 } else { 72 };
     for _ in 0..header.live_count {
-        let at = *pos;
-        let slot = read_u32(bytes, at);
-        let generation = read_u32(bytes, at + 4);
-        let order_id = read_u64(bytes, at + 8);
-        let participant = read_u32(bytes, at + 16);
-        let price_idx = read_u32(bytes, at + 20);
-        let qty = read_u64(bytes, at + 24);
-        let side_byte = bytes[at + 32];
-        let state_byte = bytes[at + 33];
-        if bytes[at + 34..at + 40] != [0u8; 6] {
-            return Err(corrupt(SnapshotCorruption::NonZeroReserved {
-                field: "live record padding",
-            }));
-        }
-        let prev = read_u32(bytes, at + 40);
-        let next = read_u32(bytes, at + 44);
-        if bytes[at + 48..at + 56] != [0u8; 8] {
-            return Err(corrupt(SnapshotCorruption::NonZeroReserved {
-                field: "live record reserved",
-            }));
-        }
-        if slot >= max_orders {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record slot",
-            }));
-        }
-        if let Some(previous) = previous_slot
-            && slot <= previous
-        {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record order",
-            }));
-        }
-        if order_id == 0 {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record order_id",
-            }));
-        }
-        if !seen_order_ids.insert(order_id) {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record duplicate order_id",
-            }));
-        }
-        if qty == 0 {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record qty",
-            }));
-        }
-        if (prev != u32::MAX && prev >= max_orders) || (next != u32::MAX && next >= max_orders) {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record neighbour link",
-            }));
-        }
-        if generation != generations[slot as usize] {
-            return Err(corrupt(SnapshotCorruption::GenerationMismatch { slot }));
-        }
-        if free_links[slot as usize] != u32::MAX {
-            return Err(corrupt(SnapshotCorruption::LiveSlotLinkNotNil { slot }));
-        }
-        let side = side_from_byte(side_byte).ok_or_else(|| {
-            corrupt(SnapshotCorruption::InvalidField {
-                field: "live record side",
-            })
-        })?;
-        if state_byte != 1 {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record state",
-            }));
-        }
-        if price_idx >= grid_len || (header.config.grid_start_tick == 0 && price_idx == 0) {
-            return Err(corrupt(SnapshotCorruption::InvalidField {
-                field: "live record price",
-            }));
-        }
-        live_seen[slot as usize] = true;
-        previous_slot = Some(slot);
-        live_orders.push(LiveOrderState {
-            slot,
-            generation,
-            order_id: OrderId(order_id),
-            participant: ParticipantId(participant),
-            price_idx,
-            qty,
-            side,
-            prev,
-            next,
-        });
-        *pos += 56;
+        let rec = decode_one_live_record(
+            bytes,
+            *pos,
+            header,
+            generations,
+            free_links,
+            &mut seen_order_ids,
+            previous_slot,
+        )?;
+        live_seen[rec.slot as usize] = true;
+        previous_slot = Some(rec.slot);
+        live_orders.push(rec);
+        *pos += stride;
     }
     Ok((live_orders, live_seen))
+}
+
+fn decode_one_live_record(
+    bytes: &[u8],
+    at: usize,
+    header: &SnapshotHeader,
+    generations: &[u32],
+    free_links: &[u32],
+    seen_order_ids: &mut BTreeSet<u64>,
+    previous_slot: Option<u32>,
+) -> Result<LiveOrderState, WalError> {
+    let max_orders = header.config.max_orders;
+    let grid_len = header.config.grid_len;
+    let slot = read_u32(bytes, at);
+    let generation = read_u32(bytes, at + 4);
+    let order_id = read_u64(bytes, at + 8);
+    let participant = read_u32(bytes, at + 16);
+    let price_idx = read_u32(bytes, at + 20);
+    let qty = read_u64(bytes, at + 24);
+    let side_byte = bytes[at + 32];
+    let state_byte = bytes[at + 33];
+    if bytes[at + 34..at + 40] != [0u8; 6] {
+        return Err(corrupt(SnapshotCorruption::NonZeroReserved {
+            field: "live record padding",
+        }));
+    }
+    let prev = read_u32(bytes, at + 40);
+    let next = read_u32(bytes, at + 44);
+    if bytes[at + 48..at + 56] != [0u8; 8] {
+        return Err(corrupt(SnapshotCorruption::NonZeroReserved {
+            field: "live record reserved",
+        }));
+    }
+    if slot >= max_orders {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record slot",
+        }));
+    }
+    if let Some(previous) = previous_slot
+        && slot <= previous
+    {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record order",
+        }));
+    }
+    if order_id == 0 {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record order_id",
+        }));
+    }
+    if !seen_order_ids.insert(order_id) {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record duplicate order_id",
+        }));
+    }
+    if qty == 0 {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record qty",
+        }));
+    }
+    if (prev != u32::MAX && prev >= max_orders) || (next != u32::MAX && next >= max_orders) {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record neighbour link",
+        }));
+    }
+    if generation != generations[slot as usize] {
+        return Err(corrupt(SnapshotCorruption::GenerationMismatch { slot }));
+    }
+    if free_links[slot as usize] != u32::MAX {
+        return Err(corrupt(SnapshotCorruption::LiveSlotLinkNotNil { slot }));
+    }
+    let side = side_from_byte(side_byte).ok_or_else(|| {
+        corrupt(SnapshotCorruption::InvalidField {
+            field: "live record side",
+        })
+    })?;
+    if state_byte != 1 {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record state",
+        }));
+    }
+    if price_idx >= grid_len || (header.config.grid_start_tick == 0 && price_idx == 0) {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record price",
+        }));
+    }
+    let (hidden_qty, peak_qty) = if header.version == VERSION {
+        (0, 0)
+    } else {
+        (read_u64(bytes, at + 56), read_u64(bytes, at + 64))
+    };
+    if peak_qty == 0 && hidden_qty > 0 {
+        return Err(corrupt(SnapshotCorruption::InvalidField {
+            field: "live record hidden_qty",
+        }));
+    }
+    Ok(LiveOrderState {
+        slot,
+        generation,
+        order_id: OrderId(order_id),
+        participant: ParticipantId(participant),
+        price_idx,
+        qty,
+        hidden_qty,
+        peak_qty,
+        side,
+        prev,
+        next,
+    })
 }
 
 /// Walk the persisted free chain exactly (section 10.4): it
@@ -497,6 +633,7 @@ fn walk_decoded_level(
     let mut expected_prev = u32::MAX;
     let mut walked_count = 0u32;
     let mut walked_qty = 0u64;
+    let mut walked_hidden = 0u64;
     let mut level_side: Option<Side> = None;
     while cursor != u32::MAX {
         let Some(rec_idx) = record_by_slot.get(cursor as usize).copied().flatten() else {
@@ -536,6 +673,13 @@ fn walk_decoded_level(
                 field: "level qty overflow",
             })
         })?;
+        walked_hidden = walked_hidden
+            .checked_add(record.hidden_qty)
+            .ok_or_else(|| {
+                corrupt(SnapshotCorruption::InvalidField {
+                    field: "level hidden_qty overflow",
+                })
+            })?;
         expected_prev = cursor;
         cursor = record.next;
     }
@@ -549,7 +693,7 @@ fn walk_decoded_level(
             field: "level count",
         }));
     }
-    if level.qty != walked_qty {
+    if level.qty != walked_qty || level.hidden_qty != walked_hidden {
         return Err(corrupt(SnapshotCorruption::InvalidField {
             field: "level qty",
         }));
@@ -558,13 +702,14 @@ fn walk_decoded_level(
 }
 
 /// Validate per-level doubly-linked lists, aggregates, single-side
-/// membership, live-order reachability, and the uncrossed-book
-/// invariant (`best_bid < best_ask`).
+/// membership, live-order reachability, and (in `Continuous`) uncrossed bounds.
 fn validate_level_lists(
     levels: &[LevelState],
+    ask_levels: &[LevelState],
     live_orders: &[LiveOrderState],
     max_orders: u32,
     grid_len: u32,
+    phase: SessionPhase,
 ) -> Result<(), WalError> {
     let slots = max_orders as usize;
     let mut record_by_slot: Vec<Option<usize>> = vec![None; slots];
@@ -576,27 +721,72 @@ fn validate_level_lists(
     let mut best_bid_idx: Option<u32> = None;
     let mut best_ask_idx: Option<u32> = None;
 
-    for level_idx in 0..grid_len {
-        let level = &levels[level_idx as usize];
-        if level.count == 0 {
-            if level.head != u32::MAX || level.tail != u32::MAX || level.qty != 0 {
-                return Err(corrupt(SnapshotCorruption::InvalidField {
-                    field: "empty level state",
-                }));
+    if ask_levels.is_empty() {
+        for level_idx in 0..grid_len {
+            let level = &levels[level_idx as usize];
+            if level.count == 0 {
+                if level.head != u32::MAX
+                    || level.tail != u32::MAX
+                    || level.qty != 0
+                    || level.hidden_qty != 0
+                {
+                    return Err(corrupt(SnapshotCorruption::InvalidField {
+                        field: "empty level state",
+                    }));
+                }
+                continue;
             }
-            continue;
-        }
-        let side =
-            walk_decoded_level(level_idx, level, live_orders, &record_by_slot, &mut visited)?;
-        match side {
-            Side::Bid => best_bid_idx = Some(level_idx),
-            Side::Ask => {
-                if best_ask_idx.is_none() {
-                    best_ask_idx = Some(level_idx);
+            let side =
+                walk_decoded_level(level_idx, level, live_orders, &record_by_slot, &mut visited)?;
+            match side {
+                Side::Bid => best_bid_idx = Some(level_idx),
+                Side::Ask => {
+                    if best_ask_idx.is_none() {
+                        best_ask_idx = Some(level_idx);
+                    }
                 }
             }
+            total_walked += level.count as usize;
         }
-        total_walked += level.count as usize;
+    } else {
+        for (expected_side, slice) in [(Side::Bid, levels), (Side::Ask, ask_levels)] {
+            for level_idx in 0..grid_len {
+                let level = &slice[level_idx as usize];
+                if level.count == 0 {
+                    if level.head != u32::MAX
+                        || level.tail != u32::MAX
+                        || level.qty != 0
+                        || level.hidden_qty != 0
+                    {
+                        return Err(corrupt(SnapshotCorruption::InvalidField {
+                            field: "empty level state",
+                        }));
+                    }
+                    continue;
+                }
+                let side = walk_decoded_level(
+                    level_idx,
+                    level,
+                    live_orders,
+                    &record_by_slot,
+                    &mut visited,
+                )?;
+                if side != expected_side {
+                    return Err(corrupt(SnapshotCorruption::InvalidField {
+                        field: "level mixed sides",
+                    }));
+                }
+                match expected_side {
+                    Side::Bid => best_bid_idx = Some(level_idx),
+                    Side::Ask => {
+                        if best_ask_idx.is_none() {
+                            best_ask_idx = Some(level_idx);
+                        }
+                    }
+                }
+                total_walked += level.count as usize;
+            }
+        }
     }
 
     if total_walked != live_orders.len() {
@@ -604,7 +794,8 @@ fn validate_level_lists(
             field: "orphan live record",
         }));
     }
-    if let (Some(bid_idx), Some(ask_idx)) = (best_bid_idx, best_ask_idx)
+    if phase == SessionPhase::Continuous
+        && let (Some(bid_idx), Some(ask_idx)) = (best_bid_idx, best_ask_idx)
         && bid_idx >= ask_idx
     {
         return Err(corrupt(SnapshotCorruption::InvalidField {
@@ -898,6 +1089,7 @@ mod tests {
                 head: u32::MAX,
                 tail: u32::MAX,
                 qty: 0,
+                hidden_qty: 0,
                 count: 0,
             };
             64
@@ -906,6 +1098,7 @@ mod tests {
             head: 0,
             tail: 0,
             qty: 9,
+            hidden_qty: 0,
             count: 1,
         };
         SnapshotState {
@@ -916,11 +1109,13 @@ mod tests {
                 grid_start_tick: 1,
                 default_stp: StpPolicy::CancelResting,
             },
+            phase: SessionPhase::Continuous,
             next_seq: 7,
             generations: vec![3, 1],
             free_list_head: 1,
             free_links: vec![u32::MAX, u32::MAX],
             levels,
+            ask_levels: Vec::new(),
             live_orders: vec![LiveOrderState {
                 slot: 0,
                 generation: 3,
@@ -928,6 +1123,8 @@ mod tests {
                 participant: ParticipantId(4),
                 price_idx: 5,
                 qty: 9,
+                hidden_qty: 0,
+                peak_qty: 0,
                 side: Side::Bid,
                 prev: u32::MAX,
                 next: u32::MAX,
@@ -1289,5 +1486,84 @@ mod tests {
                 }
             }
         ));
+    }
+
+    #[test]
+    fn snapshot_v1_backcompat_and_v2_roundtrip() {
+        let config = BookConfig {
+            max_orders: 16,
+            grid_len: 64,
+            tick_size: 1,
+            grid_start_tick: 1,
+            default_stp: StpPolicy::CancelIncoming,
+        };
+        // Continuous non-iceberg book encodes as CSNP v1 for backwards compatibility.
+        let mut book_v1 = Book::new(config).expect("book");
+        let mut storage = Vec::with_capacity(64);
+        {
+            let mut ev = EventBuffer::new(&mut storage);
+            book_v1
+                .add_order(
+                    OrderId(1),
+                    ParticipantId(1),
+                    Side::Bid,
+                    OrderType::Limit,
+                    10,
+                    5,
+                    None,
+                    &mut ev,
+                )
+                .expect("add");
+        }
+        let mut bytes_v1 = Vec::new();
+        encode_snapshot(&book_v1.capture_snapshot_state(), &mut bytes_v1);
+        assert_eq!(u16::from_le_bytes([bytes_v1[4], bytes_v1[5]]), VERSION);
+        let restored_v1 = Book::from_snapshot_state(decode_snapshot(&bytes_v1, &config).unwrap())
+            .expect("restore v1");
+        assert_eq!(
+            restored_v1.capture_snapshot_state(),
+            book_v1.capture_snapshot_state()
+        );
+
+        // OpeningAuction + crossed quotes + Iceberg reserve encodes as CSNP v2 and round-trips.
+        let mut book_v2 = Book::new(config).expect("book");
+        storage.clear();
+        {
+            let mut ev = EventBuffer::new(&mut storage);
+            book_v2.enter_opening_auction(&mut ev).expect("enter");
+            ev.clear();
+            book_v2
+                .add_order(
+                    OrderId(2),
+                    ParticipantId(1),
+                    Side::Bid,
+                    OrderType::Iceberg { display_qty: 4 },
+                    15,
+                    11,
+                    None,
+                    &mut ev,
+                )
+                .expect("bid iceberg");
+            ev.clear();
+            book_v2
+                .add_order(
+                    OrderId(3),
+                    ParticipantId(2),
+                    Side::Ask,
+                    OrderType::Limit,
+                    12,
+                    6,
+                    None,
+                    &mut ev,
+                )
+                .expect("crossed ask");
+        }
+        let state_v2 = book_v2.capture_snapshot_state();
+        let mut bytes_v2 = Vec::new();
+        encode_snapshot(&state_v2, &mut bytes_v2);
+        assert_eq!(u16::from_le_bytes([bytes_v2[4], bytes_v2[5]]), VERSION_V2);
+        let restored_v2 = Book::from_snapshot_state(decode_snapshot(&bytes_v2, &config).unwrap())
+            .expect("restore v2");
+        assert_eq!(restored_v2.capture_snapshot_state(), state_v2);
     }
 }

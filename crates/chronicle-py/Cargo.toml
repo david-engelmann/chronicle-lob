@@ -1,0 +1,25 @@
+[workspace]
+members = ["."]
+
+[package]
+name = "chronicle-py"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Zero-copy Python PyO3 and Arrow C Data Interface bindings for chronicle-lob"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/david-engelmann/chronicle-lob"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+arrow-array = "58"
+arrow-schema = "58"
+chronicle-core = { version = "1.0.0", path = "../chronicle-core" }
+chronicle-lob-cli = { version = "1.0.0", path = "../chronicle-cli" }
+chronicle-wal = { version = "1.0.0", path = "../chronicle-wal" }
+pyo3 = { version = "0.28", features = ["extension-module", "abi3-py310"] }
+pyo3-arrow = { version = "0.17", default-features = false }

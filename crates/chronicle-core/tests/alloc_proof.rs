@@ -252,9 +252,20 @@ fn run_mixed_ops(
         let r = rng.next();
         let slot = r % 100;
         let participant = ParticipantId(u32::try_from((r >> 24) % 4).expect("mod 4 fits u32"));
-        let result = if slot < 40 {
+        let result = if slot < 32 {
             // Resting and crossing limit adds near the touch.
             add_op(book, storage, counters, r, participant, OrderType::Limit, 8)
+        } else if slot < 40 {
+            let display_qty = 1 + (r >> 20) % 6;
+            add_op(
+                book,
+                storage,
+                counters,
+                r,
+                participant,
+                OrderType::Iceberg { display_qty },
+                8,
+            )
         } else if slot < 55 {
             // Immediate order types, rotating by draw.
             let order_type = match (r >> 8) % 3 {
@@ -404,5 +415,107 @@ fn alloc_zero_steady_state_1m_ops() {
         counters.rejected > 1_000,
         "the mix must exercise rejection paths, saw {} rejections",
         counters.rejected
+    );
+}
+
+#[test]
+fn alloc_zero_steady_state_opening_auction_uncross() {
+    let cfg = config();
+    let mut book = Book::new(cfg).expect("book");
+    let mut storage: Vec<ExecutionEvent> = Vec::with_capacity(2 * cfg.max_orders as usize + 4);
+    let mut rng = SplitMix64(active_seed() ^ 0xA55A_5AA5);
+
+    // Warm up one enter -> crossed limit + iceberg -> uncross cycle so everything is paged in.
+    for round in 0..10u64 {
+        {
+            let mut events = EventBuffer::new(&mut storage);
+            book.enter_opening_auction(&mut events).expect("enter");
+            storage.clear();
+        }
+        for i in 0..40u64 {
+            let side = if i.is_multiple_of(2) {
+                Side::Bid
+            } else {
+                Side::Ask
+            };
+            let order_type = if i.is_multiple_of(5) {
+                OrderType::Iceberg { display_qty: 3 }
+            } else {
+                OrderType::Limit
+            };
+            let mut events = EventBuffer::new(&mut storage);
+            let _ = book.add_order(
+                OrderId(round * 100 + i + 1),
+                ParticipantId(u32::try_from(i % 4).expect("fits")),
+                side,
+                order_type,
+                290 + (rng.next() % 20),
+                5 + (rng.next() % 10),
+                None,
+                &mut events,
+            );
+            storage.clear();
+        }
+        {
+            let mut events = EventBuffer::new(&mut storage);
+            book.uncross_opening_auction(Some(300), &mut events)
+                .expect("uncross");
+            storage.clear();
+        }
+        // Drain leftover resting orders so subsequent rounds stay bounded.
+        for p in 0..4u32 {
+            let mut events = EventBuffer::new(&mut storage);
+            let _ = book.cancel_by_participant(ParticipantId(p), &mut events);
+            storage.clear();
+        }
+    }
+
+    let before = allocations();
+    for round in 10..200u64 {
+        {
+            let mut events = EventBuffer::new(&mut storage);
+            book.enter_opening_auction(&mut events).expect("enter");
+            storage.clear();
+        }
+        for i in 0..64u64 {
+            let side = if i.is_multiple_of(2) {
+                Side::Bid
+            } else {
+                Side::Ask
+            };
+            let order_type = if i.is_multiple_of(3) {
+                OrderType::Iceberg { display_qty: 2 }
+            } else {
+                OrderType::Limit
+            };
+            let mut events = EventBuffer::new(&mut storage);
+            let _ = book.add_order(
+                OrderId(round * 100 + i + 1),
+                ParticipantId(u32::try_from(i % 4).expect("fits")),
+                side,
+                order_type,
+                290 + (rng.next() % 20),
+                4 + (rng.next() % 12),
+                None,
+                &mut events,
+            );
+            storage.clear();
+        }
+        {
+            let mut events = EventBuffer::new(&mut storage);
+            book.uncross_opening_auction(Some(300), &mut events)
+                .expect("uncross");
+            storage.clear();
+        }
+        for p in 0..4u32 {
+            let mut events = EventBuffer::new(&mut storage);
+            let _ = book.cancel_by_participant(ParticipantId(p), &mut events);
+            storage.clear();
+        }
+    }
+    let allocated = allocations() - before;
+    assert_eq!(
+        allocated, 0,
+        "steady-state opening auction + iceberg uncross cycles must not allocate"
     );
 }

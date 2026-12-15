@@ -14,8 +14,10 @@ pub struct Levels {
     pub head: Vec<u32>,
     /// Last slot at the level, or NIL.
     pub tail: Vec<u32>,
-    /// Exact sum of remaining quantities at the level.
+    /// Exact sum of remaining visible quantities at the level.
     pub qty: Vec<u64>,
+    /// Exact sum of remaining hidden iceberg reserve quantities at the level.
+    pub hidden_qty: Vec<u64>,
     /// Number of live orders at the level.
     pub count: Vec<u32>,
 }
@@ -28,6 +30,7 @@ impl Levels {
             head: vec![NIL; n],
             tail: vec![NIL; n],
             qty: vec![0; n],
+            hidden_qty: vec![0; n],
             count: vec![0; n],
         }
     }

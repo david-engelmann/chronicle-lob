@@ -81,7 +81,8 @@ pub use config::BookConfig;
 pub use error::BookError;
 pub use events::{CancelReason, EventBuffer, ExecutionEvent};
 pub use types::{
-    LevelState, LiveOrderState, OrderId, OrderType, ParticipantId, Side, SnapshotState, StpPolicy,
+    LevelState, LiveOrderState, OrderId, OrderType, ParticipantId, SessionPhase, Side,
+    SnapshotState, StpPolicy,
 };
 
 #[cfg(doctest)]

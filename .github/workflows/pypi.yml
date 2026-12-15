@@ -110,9 +110,10 @@ jobs:
             CLI=".venv/Scripts/chronicle-cli.exe"
           fi
           "$PY" -m pip install --no-index --find-links dist chronicle-lob
+          "$PY" -m pip install pyarrow
           "$CLI" --version
-          "$PY" -c "import chronicle_lob; assert 'site-packages' in chronicle_lob.__file__.replace('\\\\', '/'), chronicle_lob.__file__"
-          "$PY" -m unittest discover -s python/tests -v
+          "$PY" -c "import chronicle_lob; assert chronicle_lob.HAS_NATIVE; assert 'site-packages' in chronicle_lob.__file__.replace('\\\\', '/'), chronicle_lob.__file__"
+          CHRONICLE_REQUIRE_NATIVE=1 "$PY" -m unittest discover -s python/tests -v
 
   publish:
     name: publish to PyPI

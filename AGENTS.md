@@ -22,7 +22,7 @@ Skip `docs/ROADMAP.md` unless you are specifically auditing historical post-Mile
 
 - **Integer grid configuration.** Construct a `Book` once with `Book::new(BookConfig { max_orders, grid_len, tick_size, grid_start_tick, default_stp })`. `grid_len` must be a multiple of `64` in `64..=4_194_304` (`2^22`), `tick_size >= 1`, and `max_orders >= 1`.
 - **Identifiers and quantities.** `OrderId(0)` is reserved and rejected with `BookError::InvalidOrderId`. `ParticipantId(0)` is valid. Quantities and prices are `u64` quote/lot integers; notional checks use checked `u128` arithmetic (`INV-MATH-1`).
-- **Zero-allocation command loop.** Allocate `Vec<ExecutionEvent>` once at startup, wrap it in `EventBuffer::new(&mut storage)` per command, read `storage[..written]`, and clear `storage` before the next call. Every rejected command fails during preflight before mutating book state or `seq` (`INV-ORD-4`, `INV-EVENT-1`).
+- **Zero-allocation command loop.** Allocate `Vec<ExecutionEvent>` once at startup, wrap it in `EventBuffer::new(&mut storage)` per command, read `storage[..written]`, and clear `storage` before the next call. Supports `Limit`, `Ioc`, `Fok`, `PostOnly`, and `Iceberg { display_qty }` orders, plus `enter_opening_auction` / `uncross_opening_auction` lifecycle transitions. Every rejected command fails during preflight before mutating book state or `seq` (`INV-ORD-4`, `INV-EVENT-1`).
 - **Persistence and bounded-memory recovery.** Persist accepted `WalCommand` records (never derived `ExecutionEvent` records) via `chronicle_wal::WalWriter` (`append` or single-write `append_batch`). Use `scan_reader_with` and `recover_from_reader` to verify or rebuild multi-gigabyte logs in ~8 KiB of streaming buffer space. Reuse snapshot encode buffers with `save_snapshot_with_buffer` (`INV-ALLOC-3`).
 
 ## Driving `chronicle-cli` from scripts and tool calls
@@ -50,8 +50,9 @@ Passing both `--snapshot` and explicit grid flags is a usage error (`exit 2`) by
 
 ## Using the `chronicle_lob` Python SDK
 
-`python/chronicle_lob/__init__.py` provides zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 binary codecs alongside typed `chronicle-cli` wrappers:
+`python/chronicle_lob/__init__.py` pairs the compiled PyO3 + Arrow C Data Interface extension (`chronicle_lob._native`) with zero-dependency pure-Python `CWAL` v1 and `CSNP` v1/v2 binary codecs and typed `chronicle-cli` wrappers:
 
+- **Native zero-copy engine (when `HAS_NATIVE` is true):** `PyBook` (single-order ops, `Iceberg`, `OpeningAuction`, and vectorized `step_arrow` accepting RecordBatch/streams and returning `__arrow_c_stream__`) and `replay_cwal_to_arrow(path, ..., depth=10)` returning `{"events", "l2"}` Arrow stream readers.
 - **Pure-Python binary codecs (no subprocess required):** `WalBuilder`, `scan_wal`, `iter_wal_frames(allow_truncated_tail=...)` (bounded-memory streaming), `read_wal_frames`, `read_snapshot_header`, `crc32c`, `BookSpec`.
 - **CLI-backed operations (locates `chronicle-cli` via `CHRONICLE_CLI_BIN`, Python environment `bin/`/`Scripts/`, `target/{release,debug}/`, or `PATH`):** `verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `depth`, `diff`, `inspect`, `bench`, `completions`, `version`.
 

@@ -49,6 +49,17 @@ impl Side {
     }
 }
 
+/// Trading session phase controlling matching and cross rules.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SessionPhase {
+    /// Continuous price-time matching (book never crossed, `INV-BOOK-1`).
+    #[default]
+    Continuous,
+    /// Opening call auction accumulation (orders rest un-matched even if crossed
+    /// until `Book::uncross_opening_auction`).
+    OpeningAuction,
+}
+
 /// Order type, with time in force folded in (ARCHITECTURE.md section
 /// 3.3). Every variant executes; the types differ only in the
 /// section 7.3 remainder rules.
@@ -62,6 +73,11 @@ pub enum OrderType {
     Fok,
     /// Post only: rest, but reject if the price would cross.
     PostOnly,
+    /// Iceberg order displaying at most `display_qty` while hiding the reserve.
+    Iceberg {
+        /// Initial and replenishment displayed slice size (`1..=qty`).
+        display_qty: u64,
+    },
 }
 
 /// Self-trade prevention policy, carried by the incoming order with a
@@ -94,8 +110,12 @@ pub struct LiveOrderState {
     pub participant: ParticipantId,
     /// Dense tick index of the order's price level.
     pub price_idx: u32,
-    /// Remaining quantity.
+    /// Remaining visible quantity.
     pub qty: u64,
+    /// Remaining hidden iceberg reserve quantity (`0` for non-iceberg orders).
+    pub hidden_qty: u64,
+    /// Configured visible replenishment peak (`0` for non-iceberg orders).
+    pub peak_qty: u64,
     /// Which side the order rests on.
     pub side: Side,
     /// Previous slot in the level list, or NIL.
@@ -105,15 +125,18 @@ pub struct LiveOrderState {
 }
 
 /// One price level's persisted state (ARCHITECTURE.md section 10.2,
-/// level arrays): list ends, aggregate quantity, and order count.
+/// level arrays): list ends, aggregate visible and hidden quantities,
+/// and order count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelState {
     /// First slot at the level, or NIL when the level is empty.
     pub head: u32,
     /// Last slot at the level, or NIL when the level is empty.
     pub tail: u32,
-    /// Sum of remaining quantities at the level.
+    /// Sum of remaining visible quantities at the level.
     pub qty: u64,
+    /// Sum of remaining hidden iceberg reserve quantities at the level.
+    pub hidden_qty: u64,
     /// Number of live orders at the level.
     pub count: u32,
 }
@@ -130,6 +153,8 @@ pub struct LevelState {
 pub struct SnapshotState {
     /// The configuration the book was built with.
     pub config: crate::config::BookConfig,
+    /// Active session phase at capture time.
+    pub phase: SessionPhase,
     /// Sequence number the next accepted command will take.
     pub next_seq: u64,
     /// Generation of every slot, free, live, and retired alike, in
@@ -143,9 +168,13 @@ pub struct SnapshotState {
     /// chain; NIL for live and retired slots. Length is
     /// `config.max_orders`.
     pub free_links: Vec<u32>,
-    /// Per-level state in tick index order. Length is
+    /// Per-level bid state in tick index order. Length is
     /// `config.grid_len`.
     pub levels: Vec<LevelState>,
+    /// Per-level ask state in tick index order (`Empty` / unused in `CSNP` v1
+    /// when all ask levels are folded into `levels`, populated in `v2` or
+    /// directly captured from dual-side books).
+    pub ask_levels: Vec<LevelState>,
     /// Every live order, in ascending slot order.
     pub live_orders: Vec<LiveOrderState>,
 }

@@ -10,7 +10,9 @@
 use crate::arena::{NIL, STATE_FREE, STATE_LIVE, STATE_RETIRED};
 use crate::config::BookConfig;
 use crate::error::BookError;
-use crate::types::{LevelState, LiveOrderState, OrderId, ParticipantId, Side, SnapshotState};
+use crate::types::{
+    LevelState, LiveOrderState, OrderId, ParticipantId, SessionPhase, Side, SnapshotState,
+};
 
 use super::Book;
 
@@ -37,6 +39,8 @@ impl Book {
                     participant: ParticipantId(self.arena.participant[s]),
                     price_idx: self.arena.price_idx[s],
                     qty: self.arena.qty[s],
+                    hidden_qty: self.arena.hidden_qty[s],
+                    peak_qty: self.arena.peak_qty[s],
                     side: Side::from_u8(self.arena.side[s]),
                     prev: self.arena.prev[s],
                     next: self.arena.next[s],
@@ -48,21 +52,56 @@ impl Book {
                 free_links.push(self.arena.next[s]);
             }
         }
-        let levels = (0..self.config.grid_len as usize)
-            .map(|i| LevelState {
-                head: self.levels.head[i],
-                tail: self.levels.tail[i],
-                qty: self.levels.qty[i],
-                count: self.levels.count[i],
-            })
-            .collect();
+        let grid_len = self.config.grid_len as usize;
+        let (levels, ask_levels) = if self.phase == SessionPhase::OpeningAuction {
+            let bids = (0..grid_len)
+                .map(|i| LevelState {
+                    head: self.bid_levels.head[i],
+                    tail: self.bid_levels.tail[i],
+                    qty: self.bid_levels.qty[i],
+                    hidden_qty: self.bid_levels.hidden_qty[i],
+                    count: self.bid_levels.count[i],
+                })
+                .collect();
+            let asks = (0..grid_len)
+                .map(|i| LevelState {
+                    head: self.ask_levels.head[i],
+                    tail: self.ask_levels.tail[i],
+                    qty: self.ask_levels.qty[i],
+                    hidden_qty: self.ask_levels.hidden_qty[i],
+                    count: self.ask_levels.count[i],
+                })
+                .collect();
+            (bids, asks)
+        } else {
+            let merged = (0..grid_len)
+                .map(|i| {
+                    let idx = u32::try_from(i).unwrap_or(0);
+                    let src = if self.bids.contains(idx) {
+                        &self.bid_levels
+                    } else {
+                        &self.ask_levels
+                    };
+                    LevelState {
+                        head: src.head[i],
+                        tail: src.tail[i],
+                        qty: src.qty[i],
+                        hidden_qty: src.hidden_qty[i],
+                        count: src.count[i],
+                    }
+                })
+                .collect();
+            (merged, Vec::new())
+        };
         SnapshotState {
             config: self.config,
+            phase: self.phase,
             next_seq: self.next_seq,
             generations,
             free_list_head: self.arena.free_head(),
             free_links,
             levels,
+            ask_levels,
             live_orders,
         }
     }
@@ -85,11 +124,13 @@ impl Book {
     pub fn from_snapshot_state(state: SnapshotState) -> Result<Self, BookError> {
         let SnapshotState {
             config,
+            phase,
             next_seq,
             generations,
             free_list_head,
             free_links,
             levels,
+            ask_levels,
             live_orders,
         } = state;
         config.validate()?;
@@ -107,7 +148,9 @@ impl Book {
                 reason: "generation and free link sections must cover every slot",
             });
         }
-        if levels.len() != grid_len as usize {
+        if levels.len() != grid_len as usize
+            || (!ask_levels.is_empty() && ask_levels.len() != grid_len as usize)
+        {
             return Err(BookError::InvalidSnapshot {
                 reason: "the level section must cover the whole grid",
             });
@@ -142,41 +185,19 @@ impl Book {
             book.lookup
                 .insert(record.order_id.0, record.slot, record.generation)?;
         }
-        // Generations for every slot, live and free and retired.
         book.arena.generation.copy_from_slice(&generations);
-        // Live records into the arena columns, links included.
-        for record in &live_orders {
-            let s = record.slot as usize;
-            book.arena.state[s] = STATE_LIVE;
-            book.arena.order_id[s] = record.order_id.0;
-            book.arena.participant[s] = record.participant.0;
-            book.arena.price_idx[s] = record.price_idx;
-            book.arena.qty[s] = record.qty;
-            book.arena.side[s] = record.side.as_u8();
-            book.arena.prev[s] = record.prev;
-            book.arena.next[s] = record.next;
-        }
-        // Non-live slots: on the persisted chain means free, with the
-        // persisted link; off it means retired (section 10.4's restore
-        // rule, with the state the byte format cannot carry derived
-        // from chain membership).
-        for s in 0..slots {
-            if is_live[s] {
-                continue;
-            }
-            if on_chain[s] {
-                book.arena.state[s] = STATE_FREE;
-                book.arena.next[s] = free_links[s];
-            } else {
-                book.arena.state[s] = STATE_RETIRED;
-                book.arena.next[s] = NIL;
-            }
-            book.arena.prev[s] = NIL;
-        }
+        book.iceberg_count = restore_live_and_free_slots(
+            &mut book.arena,
+            &live_orders,
+            &free_links,
+            &is_live,
+            &on_chain,
+        );
         let live = u32::try_from(live_orders.len()).unwrap_or(0);
         book.arena
             .restore_bookkeeping(free_list_head, free_len, live);
-        validate_and_restore_levels(&mut book, &levels, &is_live, live_orders.len())?;
+        book.phase = phase;
+        validate_and_restore_levels(&mut book, &levels, &ask_levels, &is_live, live_orders.len())?;
         book.next_seq = next_seq;
         if cfg!(debug_assertions) {
             book.debug_assert_invariants();
@@ -278,6 +299,11 @@ fn check_live_records(
                 reason: "live order quantity must be positive",
             });
         }
+        if record.hidden_qty > 0 && record.peak_qty == 0 {
+            return Err(BookError::InvalidSnapshot {
+                reason: "non-iceberg live order must not carry hidden quantity",
+            });
+        }
         if (record.prev != NIL && record.prev >= max_orders)
             || (record.next != NIL && record.next >= max_orders)
         {
@@ -321,6 +347,7 @@ fn walk_level_list(
     let mut expected_prev = NIL;
     let mut walked_count = 0u32;
     let mut walked_qty = 0u64;
+    let mut walked_hidden = 0u64;
     let mut level_side: Option<Side> = None;
     while cursor != NIL {
         if cursor >= max_orders || !is_live[cursor as usize] {
@@ -361,10 +388,20 @@ fn walk_level_list(
             .ok_or(BookError::InvalidSnapshot {
                 reason: "level quantity overflows u64",
             })?;
+        walked_hidden =
+            walked_hidden
+                .checked_add(arena.hidden_qty[s])
+                .ok_or(BookError::InvalidSnapshot {
+                    reason: "level hidden quantity overflows u64",
+                })?;
         expected_prev = cursor;
         cursor = arena.next[s];
     }
-    if level.tail != expected_prev || level.count != walked_count || level.qty != walked_qty {
+    if level.tail != expected_prev
+        || level.count != walked_count
+        || level.qty != walked_qty
+        || level.hidden_qty != walked_hidden
+    {
         return Err(BookError::InvalidSnapshot {
             reason: "level tail, count, or quantity disagrees with list walk",
         });
@@ -372,45 +409,28 @@ fn walk_level_list(
     Ok(level_side.unwrap_or(Side::Bid))
 }
 
-/// Validate every price level's doubly-linked list, cached count,
-/// cached quantity, single-side membership, total live reachability,
-/// and the uncrossed-book invariant before installing levels and
-/// bitmaps into `book`.
 fn validate_and_restore_levels(
     book: &mut Book,
     levels: &[LevelState],
+    ask_levels: &[LevelState],
     is_live: &[bool],
     expected_live: usize,
 ) -> Result<(), BookError> {
     let mut seen_in_levels = vec![false; book.config.max_orders as usize];
-    let mut total_walked = 0usize;
-    for (i, level) in levels.iter().enumerate() {
-        let idx = u32::try_from(i).unwrap_or(0);
-        if level.count == 0 {
-            if level.head != NIL || level.tail != NIL || level.qty != 0 {
-                return Err(BookError::InvalidSnapshot {
-                    reason: "empty level must have NIL ends and zero quantity",
-                });
-            }
-            continue;
-        }
-        let side = walk_level_list(&book.arena, idx, level, is_live, &mut seen_in_levels)?;
-        book.levels.head[i] = level.head;
-        book.levels.tail[i] = level.tail;
-        book.levels.qty[i] = level.qty;
-        book.levels.count[i] = level.count;
-        match side {
-            Side::Bid => book.bids.set(idx),
-            Side::Ask => book.asks.set(idx),
-        }
-        total_walked += level.count as usize;
-    }
+    let total_walked = if ask_levels.is_empty() {
+        restore_merged_levels(book, levels, is_live, &mut seen_in_levels)?
+    } else {
+        let bids = restore_side_levels(book, Side::Bid, levels, is_live, &mut seen_in_levels)?;
+        let asks = restore_side_levels(book, Side::Ask, ask_levels, is_live, &mut seen_in_levels)?;
+        bids + asks
+    };
     if total_walked != expected_live {
         return Err(BookError::InvalidSnapshot {
             reason: "live order is not reachable from any level list",
         });
     }
-    if let (Some((bid_price, _)), Some((ask_price, _))) = (book.best_bid(), book.best_ask())
+    if book.phase == SessionPhase::Continuous
+        && let (Some((bid_price, _)), Some((ask_price, _))) = (book.best_bid(), book.best_ask())
         && bid_price >= ask_price
     {
         return Err(BookError::InvalidSnapshot {
@@ -418,6 +438,115 @@ fn validate_and_restore_levels(
         });
     }
     Ok(())
+}
+
+const fn check_empty_level(level: &LevelState) -> Result<(), BookError> {
+    if level.head != NIL || level.tail != NIL || level.qty != 0 || level.hidden_qty != 0 {
+        return Err(BookError::InvalidSnapshot {
+            reason: "empty level must have NIL ends and zero quantity",
+        });
+    }
+    Ok(())
+}
+
+fn install_restored_level(book: &mut Book, side: Side, idx: u32, level: &LevelState) {
+    let i = idx as usize;
+    let target = book.side_levels_mut(side);
+    target.head[i] = level.head;
+    target.tail[i] = level.tail;
+    target.qty[i] = level.qty;
+    target.hidden_qty[i] = level.hidden_qty;
+    target.count[i] = level.count;
+    match side {
+        Side::Bid => book.bids.set(idx),
+        Side::Ask => book.asks.set(idx),
+    }
+}
+
+fn restore_merged_levels(
+    book: &mut Book,
+    levels: &[LevelState],
+    is_live: &[bool],
+    seen_in_levels: &mut [bool],
+) -> Result<usize, BookError> {
+    let mut total = 0usize;
+    for (i, level) in levels.iter().enumerate() {
+        let idx = u32::try_from(i).unwrap_or(0);
+        if level.count == 0 {
+            check_empty_level(level)?;
+            continue;
+        }
+        let side = walk_level_list(&book.arena, idx, level, is_live, seen_in_levels)?;
+        install_restored_level(book, side, idx, level);
+        total += level.count as usize;
+    }
+    Ok(total)
+}
+
+fn restore_live_and_free_slots(
+    arena: &mut crate::arena::Arena,
+    live_orders: &[LiveOrderState],
+    free_links: &[u32],
+    is_live: &[bool],
+    on_chain: &[bool],
+) -> u32 {
+    let mut iceberg_count = 0u32;
+    for record in live_orders {
+        let s = record.slot as usize;
+        arena.state[s] = STATE_LIVE;
+        arena.order_id[s] = record.order_id.0;
+        arena.participant[s] = record.participant.0;
+        arena.price_idx[s] = record.price_idx;
+        arena.qty[s] = record.qty;
+        arena.hidden_qty[s] = record.hidden_qty;
+        arena.peak_qty[s] = record.peak_qty;
+        arena.side[s] = record.side.as_u8();
+        arena.prev[s] = record.prev;
+        arena.next[s] = record.next;
+        if record.peak_qty > 0 {
+            iceberg_count += 1;
+        }
+    }
+    for s in 0..arena.capacity() as usize {
+        if is_live[s] {
+            continue;
+        }
+        if on_chain[s] {
+            arena.state[s] = STATE_FREE;
+            arena.next[s] = free_links[s];
+        } else {
+            arena.state[s] = STATE_RETIRED;
+            arena.next[s] = NIL;
+        }
+        arena.prev[s] = NIL;
+    }
+    iceberg_count
+}
+
+fn restore_side_levels(
+    book: &mut Book,
+    side: Side,
+    levels: &[LevelState],
+    is_live: &[bool],
+    seen_in_levels: &mut [bool],
+) -> Result<usize, BookError> {
+    let mut total = 0usize;
+    for (i, level) in levels.iter().enumerate() {
+        let idx = u32::try_from(i).unwrap_or(0);
+        if level.count == 0 {
+            check_empty_level(level)?;
+            continue;
+        }
+        let found_side = walk_level_list(&book.arena, idx, level, is_live, seen_in_levels)?;
+        if found_side != side {
+            return Err(BookError::InvalidSnapshot {
+                reason: "split level array holds opposite-side orders",
+            });
+        }
+        install_restored_level(book, side, idx, level);
+        total += level.count as usize;
+    }
+    Ok(total)
 }
 
 #[cfg(test)]
@@ -589,13 +718,21 @@ mod tests {
         assert_eq!(book.arena.participant.capacity(), max_orders);
         assert_eq!(book.arena.price_idx.capacity(), max_orders);
         assert_eq!(book.arena.qty.capacity(), max_orders);
+        assert_eq!(book.arena.hidden_qty.capacity(), max_orders);
+        assert_eq!(book.arena.peak_qty.capacity(), max_orders);
         assert_eq!(book.arena.side.capacity(), max_orders);
         assert_eq!(book.arena.prev.capacity(), max_orders);
         assert_eq!(book.arena.next.capacity(), max_orders);
-        assert_eq!(book.levels.head.capacity(), grid_len);
-        assert_eq!(book.levels.tail.capacity(), grid_len);
-        assert_eq!(book.levels.qty.capacity(), grid_len);
-        assert_eq!(book.levels.count.capacity(), grid_len);
+        assert_eq!(book.bid_levels.head.capacity(), grid_len);
+        assert_eq!(book.bid_levels.tail.capacity(), grid_len);
+        assert_eq!(book.bid_levels.qty.capacity(), grid_len);
+        assert_eq!(book.bid_levels.hidden_qty.capacity(), grid_len);
+        assert_eq!(book.bid_levels.count.capacity(), grid_len);
+        assert_eq!(book.ask_levels.head.capacity(), grid_len);
+        assert_eq!(book.ask_levels.tail.capacity(), grid_len);
+        assert_eq!(book.ask_levels.qty.capacity(), grid_len);
+        assert_eq!(book.ask_levels.hidden_qty.capacity(), grid_len);
+        assert_eq!(book.ask_levels.count.capacity(), grid_len);
         // The lookup table is the smallest power of two holding
         // twice the order capacity (the 50 percent load cap).
         assert_eq!(book.lookup.capacity(), (2 * max_orders).next_power_of_two());
@@ -670,6 +807,7 @@ mod tests {
                     head: NIL,
                     tail: NIL,
                     qty: 0,
+                    hidden_qty: 0,
                     count: 0,
                 };
                 order.price_idx = u32::try_from(crossed_idx).unwrap();

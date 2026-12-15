@@ -1,4 +1,5 @@
 /target
+/crates/chronicle-py/target/
 /dist
 /.venv
 .ruff_cache/
