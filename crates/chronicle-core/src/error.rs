@@ -4,7 +4,7 @@
 
 use core::fmt;
 
-use crate::types::OrderId;
+use crate::types::{OrderId, OrderType, SessionPhase};
 
 /// Errors returned by book construction and by every book command.
 ///
@@ -108,6 +108,27 @@ pub enum BookError {
         /// What was being computed when the overflow was detected.
         what: &'static str,
     },
+    /// An iceberg order supplied `display_qty == 0` or `display_qty > qty`.
+    InvalidDisplayQuantity {
+        /// Displayed slice quantity requested.
+        display_qty: u64,
+        /// Total order quantity requested.
+        total_qty: u64,
+    },
+    /// A phase transition or auction uncross was called in the wrong phase.
+    InvalidPhase {
+        /// Phase required by the command.
+        expected: SessionPhase,
+        /// Phase currently active on the book.
+        actual: SessionPhase,
+    },
+    /// An order type (such as `Ioc`, `Fok`, or `PostOnly`) is not valid in the active session phase.
+    OrderTypeNotAllowedInPhase {
+        /// Rejected incoming order type.
+        order_type: OrderType,
+        /// Active session phase.
+        phase: SessionPhase,
+    },
 }
 
 impl fmt::Display for BookError {
@@ -187,6 +208,21 @@ impl fmt::Display for BookError {
             Self::ArithmeticOverflow { what } => {
                 write!(f, "arithmetic overflow while computing {what}")
             }
+            Self::InvalidDisplayQuantity {
+                display_qty,
+                total_qty,
+            } => write!(
+                f,
+                "invalid iceberg display quantity {display_qty} for total quantity {total_qty}: must satisfy 1 <= display_qty <= total_qty"
+            ),
+            Self::InvalidPhase { expected, actual } => write!(
+                f,
+                "invalid session phase: command requires {expected:?} but book is in {actual:?}"
+            ),
+            Self::OrderTypeNotAllowedInPhase { order_type, phase } => write!(
+                f,
+                "order type {order_type:?} is not allowed during session phase {phase:?}"
+            ),
         }
     }
 }

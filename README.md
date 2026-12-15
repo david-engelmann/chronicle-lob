@@ -64,12 +64,13 @@ One `Book` prices one instrument on one tick grid. The table below lists what th
 
 | In scope | Left to other layers |
 | --- | --- |
-| Price-time (FIFO) matching on an exact integer tick grid, with `Limit`, `Ioc`, `Fok` and `PostOnly` orders | Network sockets and exchange gateways such as FIX, SBE, OUCH or ITCH |
+| Price-time (FIFO) matching on an exact integer tick grid, with `Limit`, `Ioc`, `Fok`, `PostOnly` and `Iceberg { display_qty }` orders | Network sockets and exchange gateways such as FIX, SBE, OUCH or ITCH |
+| Continuous matching and `OpeningAuction` uniform-price clearing phase transitions | Several instruments in one book, routing, and cross-margin risk |
 | Self-trade prevention with `CancelIncoming`, `CancelResting` and `CancelBoth` | Several instruments in one book, routing, and cross-margin risk |
 | Add, amend, cancel and cancel-by-participant commands that apply atomically or not at all | Internal threads, async runtimes and wall-clock timers, so the caller expires orders with explicit `cancel_order` calls |
-| A `CWAL` v1 write-ahead log, atomic `CSNP` v1 snapshots and bounded-memory crash recovery | Persistence formats other than `CWAL` v1 and `CSNP` v1 |
+| A `CWAL` v1 write-ahead log (kinds `1..=7`), atomic `CSNP` v1/v2 snapshots and bounded-memory crash recovery | Persistence formats other than `CWAL` v1 and `CSNP` v1/v2 |
 | CRC32C checks that catch torn writes and accidental corruption | Cryptographic signing or encryption, which belong at the storage or archive layer |
-| The `chronicle-cli` operator tool and the `chronicle_lob` Python SDK | Market data distribution |
+| The `chronicle-cli` operator tool and the `chronicle_lob` Python SDK (`PyBook`, zero-copy Arrow PyCapsule engine, plus pure-Python codecs) | Market data distribution |
 
 ---
 
@@ -77,8 +78,8 @@ One `Book` prices one instrument on one tick grid. The table below lists what th
 
 ```toml
 [dependencies]
-chronicle-core = "0.4"
-chronicle-wal = "0.4" # optional: CWAL v1 log, CSNP v1 snapshots, and 8 KiB streaming recovery
+chronicle-core = "1.0"
+chronicle-wal = "1.0" # optional: CWAL v1 log, CSNP v1/v2 snapshots, and 8 KiB streaming recovery
 ```
 
 ```rust
@@ -157,7 +158,7 @@ Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that al
 
 ---
 
-## Wire Format (`CWAL` v1) & Bounded-Memory Recovery (`CSNP` v1)
+## Wire Format (`CWAL` v1) & Bounded-Memory Recovery (`CSNP` v1/v2)
 
 <p align="center">
   <picture>
@@ -168,11 +169,11 @@ Rather than storing price levels in a `BTreeMap<Price, VecDeque<Order>>` that al
 
 `chronicle-wal` persists accepted commands (never rejected attempts or derived events) and structural book snapshots.
 
-- **Domain-separated Castagnoli CRC32C.** Every `CWAL` v1 frame hashes `"chronicle-wal/v1\0" || header[0..28] || payload`, and every `CSNP` v1 snapshot hashes `"chronicle-snapshot/v1\0" || header_and_body`, preventing cross-file or cross-version validation collisions (`INV-WAL-3`).
-- **Verbatim structural snapshots.** `CSNP` v1 persists slot generations, `free_list_head`, every free-slot LIFO link, level headers, and live arena records via `.tmp -> sync_all -> rename -> parent dir sync` (`INV-SNAP-2`). Because exact slot assignment and LIFO free-list order are preserved, post-restore mass cancels (`cancel_by_participant`) emit identical event ordering to an uninterrupted process (`INV-SNAP-3`).
+- **Domain-separated Castagnoli CRC32C.** Every `CWAL` v1 frame hashes `"chronicle-wal/v1\0" || header[0..28] || payload`, and every `CSNP` v1/v2 snapshot hashes `"chronicle-snapshot/v1\0" || header_and_body`, preventing cross-file or cross-version validation collisions (`INV-WAL-3`).
+- **Verbatim structural snapshots.** Continuous non-iceberg books write `CSNP` v1 (`VERSION = 1`), and books in `OpeningAuction` or holding `Iceberg` reserves write `CSNP` v2 (`VERSION = 2`), persisting slot generations, `free_list_head`, every free-slot LIFO link, separated bid/ask level headers, and live arena records via `.tmp -> sync_all -> rename -> parent dir sync` (`INV-SNAP-2`). Because exact slot assignment and LIFO free-list order are preserved, post-restore mass cancels (`cancel_by_participant`) emit identical event ordering to an uninterrupted process (`INV-SNAP-3`).
 - **Sharp crash-boundary vs corruption rules.** `scan_reader_with` and `recover_from_reader` stream multi-gigabyte logs in ~8 KiB of buffer space. A truncated trailing frame whose present fixed bytes match a valid `CWAL` v1 header prefix is classified as a clean crash tail (`discarded=N`, exit `0`). A wrong fixed byte, nonzero reserved field, CRC mismatch, or sequence gap fails with a typed `CorruptWalRecord` or `WalSequenceGap` carrying the exact byte offset (`INV-WAL-2`, exit `1`).
 
-### Operator CLI & Pure-Python Binary Codecs
+### Operator CLI & Zero-Copy Arrow + Pure-Python SDK
 
 ```sh
 # Verify a snapshot + WAL seam in ~8 KiB RAM (exit 0 healthy, 1 corrupt, 2 usage/IO)
@@ -188,7 +189,7 @@ chronicle-cli inspect session.wal --json
 chronicle-cli depth --wal session.wal --snapshot session.snap --at-seq 100 --json
 chronicle-cli depth --snapshot session.snap --json
 
-# Structurally compare two CSNP v1 snapshots (exit 0 identical, 1 different, 2 usage/corrupt)
+# Structurally compare two CSNP snapshots (exit 0 identical, 1 different, 2 usage/corrupt)
 chronicle-cli diff before.snap after.snap --json
 
 # Replay deterministic execution events (text or streaming NDJSON)
@@ -202,7 +203,7 @@ chronicle-cli bench --ops 100000 --seed 42 --json
 chronicle-cli bench --ops 100000 --seed 42 --latency --json
 ```
 
-The `chronicle_lob` Python package includes zero-dependency pure-Python `CWAL` v1 and `CSNP` v1 codecs alongside typed CLI wrappers.
+The `chronicle_lob` Python package pairs the compiled `chronicle_lob._native` PyO3 + Arrow C Data Interface engine (`PyBook`, vectorized `step_arrow`, and `replay_cwal_to_arrow` returning `__arrow_c_stream__` PyCapsules) with zero-dependency pure-Python `CWAL`/`CSNP` codecs and typed CLI wrappers.
 
 ```python
 from pathlib import Path
@@ -218,8 +219,13 @@ builder.write(wal)
 
 frames = cl.read_wal_frames(wal)          # verifies "chronicle-wal/v1\0" CRC32C in pure Python
 verdict = cl.verify(wal, config=spec)       # drives chronicle-cli verify
-replay = cl.replay(wal, config=spec)        # parses <seq> <event> records
 assert verdict.ok and len(frames) == 2
+
+if cl.HAS_NATIVE:
+    import pyarrow as pa
+    arrow_out = cl.replay_cwal_to_arrow(str(wal), max_orders=4096, grid_len=1024, tick_size=1, grid_start_tick=1)
+    events_tbl = pa.RecordBatchReader.from_stream(arrow_out["events"]).read_all()
+    assert events_tbl.num_rows == 3
 ```
 
 ---
@@ -256,7 +262,7 @@ Recorded on GitHub-hosted `ubuntu-latest` (Criterion 0.8.2 slope estimates, `wor
 | [`chronicle-core`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-core/README.md) | [crates.io](https://crates.io/crates/chronicle-core) · [docs.rs](https://docs.rs/chronicle-core) | Zero-dependency matching engine, 64-ary bitmaps, SoA arena, and `EventBuffer` (`#![forbid(unsafe_code)]`). |
 | [`chronicle-wal`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-wal/README.md) | [crates.io](https://crates.io/crates/chronicle-wal) · [docs.rs](https://docs.rs/chronicle-wal) | `CWAL` v1 writer/scanner, atomic `CSNP` v1 snapshots, and ~8 KiB streaming crash recovery (`std` only). |
 | [`chronicle-lob-cli`](https://github.com/david-engelmann/chronicle-lob/blob/main/crates/chronicle-cli/README.md) | [crates.io](https://crates.io/crates/chronicle-lob-cli) · [docs.rs](https://docs.rs/chronicle-lob-cli) | `chronicle-cli` binary (`verify`, `repair`, `replay`, `snapshot`, `checkpoint`, `depth`, `diff`, `inspect`, `bench`, `completions`) with `--json` across commands. |
-| [`chronicle-lob`](https://pypi.org/project/chronicle-lob/) | [PyPI](https://pypi.org/project/chronicle-lob/) | Pure-Python `CWAL` / `CSNP` binary codecs and typed `chronicle-cli` SDK. |
+| [`chronicle-lob`](https://pypi.org/project/chronicle-lob/) | [PyPI](https://pypi.org/project/chronicle-lob/) | Compiled PyO3 + Arrow C Data Interface engine (`PyBook`, `step_arrow`, `replay_cwal_to_arrow`), pure-Python `CWAL`/`CSNP` codecs, and typed `chronicle-cli` SDK. |
 
 - **Specifications.** [`docs/ARCHITECTURE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/ARCHITECTURE.md) · [`docs/INVARIANTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/INVARIANTS.md) · [`docs/PERFORMANCE.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/PERFORMANCE.md)
 - **Guides & Context.** [Published Documentation Book](https://david-engelmann.github.io/chronicle-lob/) · [Interactive WASM Playground](https://david-engelmann.github.io/chronicle-lob/playground.html) · [`docs/DESIGN-NOTES.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/DESIGN-NOTES.md) · [`docs/COMPARISON.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/COMPARISON.md) · [`docs/FAQ.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/docs/FAQ.md) · [`examples/`](https://github.com/david-engelmann/chronicle-lob/tree/main/examples) · [`AGENTS.md`](https://github.com/david-engelmann/chronicle-lob/blob/main/AGENTS.md)

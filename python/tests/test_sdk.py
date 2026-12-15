@@ -24,7 +24,7 @@ def _repack_frame_crc(frame: bytearray) -> bytes:
 
 class ChronicleLobSdkTests(unittest.TestCase):
     def test_version_matches_package(self) -> None:
-        self.assertEqual(chronicle_lob.__version__, "0.5.0")
+        self.assertEqual(chronicle_lob.__version__, "1.0.0")
         self.assertEqual(chronicle_lob.version(), chronicle_lob.__version__)
 
     def test_completions_all_shells_and_invalid_shell(self) -> None:
@@ -502,6 +502,76 @@ class ChronicleLobSdkTests(unittest.TestCase):
             self.assertEqual(changed_diff.changed_orders[0].order_id, 1)
             self.assertEqual(changed_diff.changed_orders[0].left.qty, 5)
             self.assertEqual(changed_diff.changed_orders[0].right.qty, 9)
+
+    def test_v2_snapshot_and_lifecycle_wal_frames(self) -> None:
+        config = chronicle_lob.BookSpec(
+            max_orders=64,
+            grid_len=640,
+            tick_size=1,
+            grid_start_tick=1,
+        )
+        builder = chronicle_lob.WalBuilder()
+        builder.enter_opening_auction()
+        builder.add(order_id=1, participant=10, side="bid", price=105, qty=4)
+        builder.add(order_id=2, participant=20, side="ask", price=100, qty=4)
+        builder.uncross_opening_auction(reference_price=102)
+        builder.add(
+            order_id=3,
+            participant=30,
+            side="bid",
+            price=101,
+            qty=10,
+            order_type="iceberg",
+            display_qty=3,
+            stp="cancel-both",
+        )
+        raw = builder.to_bytes()
+        frames = chronicle_lob.read_wal_frames(raw)
+        self.assertEqual(len(frames), 5)
+        self.assertEqual(frames[0].command_type, "enter-opening-auction")
+        self.assertEqual(frames[3].command_type, "uncross-opening-auction")
+        self.assertEqual(frames[3].reference_price, 102)
+        self.assertEqual(frames[4].command_type, "add-iceberg")
+        self.assertEqual(frames[4].order_type, "iceberg")
+        self.assertEqual(frames[4].display_qty, 3)
+
+        # CLI replay + v2 snapshot roundtrip (both auction phase & iceberg reserve).
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            wal_path = builder.write(tmp_dir / "lifecycle.wal")
+            ver = chronicle_lob.verify(wal_path, config=config)
+            self.assertTrue(ver.ok)
+            rep = chronicle_lob.replay(wal_path, config=config, seed=11)
+            kinds = [ev.kind for ev in rep.events]
+            self.assertIn("phase-changed", kinds)
+            self.assertIn("auction-uncrossed", kinds)
+
+            snap_iceberg = tmp_dir / "iceberg.csnp"
+            chronicle_lob.snapshot(wal_path, snap_iceberg, config=config)
+            hdr = chronicle_lob.read_snapshot_header(snap_iceberg)
+            self.assertEqual(hdr.version, 2)
+            self.assertEqual(hdr.phase, "continuous")
+            self.assertEqual(hdr.live_order_count, 1)
+
+            auction_builder = chronicle_lob.WalBuilder()
+            auction_builder.enter_opening_auction()
+            auction_builder.add(order_id=10, participant=1, side="bid", price=105, qty=5)
+            auction_builder.add(order_id=11, participant=2, side="ask", price=100, qty=5)
+            auction_wal = auction_builder.write(tmp_dir / "auction.wal")
+            snap_auction = tmp_dir / "auction.csnp"
+            chronicle_lob.snapshot(auction_wal, snap_auction, config=config)
+            hdr_auc = chronicle_lob.read_snapshot_header(snap_auction)
+            self.assertEqual(hdr_auc.version, 2)
+            self.assertEqual(hdr_auc.phase, "opening-auction")
+            self.assertTrue(hdr_auc.split_levels)
+
+            # Corrupt reserved header bytes on CSNP v2 must fail.
+            bad_snap = bytearray(snap_auction.read_bytes())
+            bad_snap[62] = 1
+            with self.assertRaisesRegex(
+                chronicle_lob.ChronicleError, r"nonzero header\.reserved"
+            ):
+                chronicle_lob.read_snapshot_header(bytes(bad_snap))
 
 
 if __name__ == "__main__":

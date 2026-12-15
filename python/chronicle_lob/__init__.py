@@ -17,6 +17,7 @@ from typing import BinaryIO
 
 __all__ = [
     "__version__",
+    "HAS_NATIVE",
     "BenchReport",
     "BookSpec",
     "CheckpointReport",
@@ -27,6 +28,7 @@ __all__ = [
     "InspectReport",
     "OrderDiff",
     "OrderSnapshot",
+    "PyBook",
     "RepairReport",
     "ReplayEvent",
     "ReplayReport",
@@ -49,13 +51,14 @@ __all__ = [
     "read_wal_frames",
     "repair",
     "replay",
+    "replay_cwal_to_arrow",
     "scan_wal",
     "snapshot",
     "verify",
     "version",
 ]
 
-__version__ = "0.5.0"
+__version__ = "1.0.0"
 
 PathInput = str | os.PathLike[str]
 
@@ -86,8 +89,16 @@ _CRC32C_TABLE = _build_crc32c_table()
 
 _SIDE_BYTES = {"bid": 0, "ask": 1}
 _BYTE_TO_SIDE = {0: "bid", 1: "ask"}
-_ORDER_TYPE_BYTES = {"limit": 0, "ioc": 1, "fok": 2, "post-only": 3, "post_only": 3}
-_BYTE_TO_ORDER_TYPE = {0: "limit", 1: "ioc", 2: "fok", 3: "post-only"}
+_ORDER_TYPE_BYTES = {
+    "limit": 0,
+    "ioc": 1,
+    "fok": 2,
+    "post-only": 3,
+    "post_only": 3,
+    "iceberg": 4,
+}
+_BYTE_TO_ORDER_TYPE = {0: "limit", 1: "ioc", 2: "fok", 3: "post-only", 4: "iceberg"}
+_PHASE_TO_STR = {0: "continuous", 1: "opening-auction"}
 _STP_BYTES = {
     None: 255,
     "cancel-incoming": 0,
@@ -107,6 +118,9 @@ _KIND_SPECS: dict[int, tuple[str, int]] = {
     2: ("cancel", 16),
     3: ("mass-cancel", 16),
     4: ("amend", 32),
+    5: ("add-iceberg", 48),
+    6: ("enter-opening-auction", 8),
+    7: ("uncross-opening-auction", 16),
 }
 
 
@@ -196,11 +210,13 @@ class WalFrame:
     qty: int | None
     payload: bytes
     crc32c: int
+    display_qty: int | None = None
+    reference_price: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class SnapshotHeader:
-    """Validated ``CSNP`` v1 snapshot header and verified trailing checksum."""
+    """Validated ``CSNP`` v1/v2 snapshot header and verified trailing checksum."""
 
     version: int
     last_included_seq: int
@@ -209,6 +225,8 @@ class SnapshotHeader:
     config: BookSpec
     byte_len: int
     crc32c: int
+    phase: str = "continuous"
+    split_levels: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -429,9 +447,10 @@ class WalBuilder:
         qty: int,
         order_type: str = "limit",
         stp: str | None = None,
+        display_qty: int | None = None,
         seq: int | None = None,
     ) -> int:
-        """Append an ``Add`` command frame and return its sequence number."""
+        """Append an ``Add`` (or ``AddIceberg`` when ``order_type='iceberg'``) frame and return its sequence number."""
         side_byte = _SIDE_BYTES.get(side.lower())
         if side_byte is None:
             raise ValueError(f"side must be 'bid' or 'ask', got {side!r}")
@@ -441,6 +460,23 @@ class WalBuilder:
         stp_key = stp.lower() if isinstance(stp, str) else None
         if stp_key not in _STP_BYTES:
             raise ValueError(f"unsupported stp policy {stp!r}")
+        if type_byte == 4:
+            if display_qty is None or display_qty <= 0:
+                raise ValueError("iceberg orders require display_qty > 0")
+            payload = struct.pack(
+                "<QIBBBxQQ8xQ",
+                order_id,
+                participant,
+                side_byte,
+                type_byte,
+                _STP_BYTES[stp_key],
+                price,
+                qty,
+                display_qty,
+            )
+            return self._append_frame(5, payload, seq=seq)
+        if display_qty is not None:
+            raise ValueError("display_qty is only valid for order_type='iceberg'")
         payload = struct.pack(
             "<QIBBBxQQ8x",
             order_id,
@@ -475,6 +511,20 @@ class WalBuilder:
         payload = struct.pack("<QQQ8x", order_id, new_price, new_qty)
         return self._append_frame(4, payload, seq=seq)
 
+    def enter_opening_auction(self, *, seq: int | None = None) -> int:
+        """Append an ``EnterOpeningAuction`` command frame and return its sequence number."""
+        return self._append_frame(6, b"\x00" * 8, seq=seq)
+
+    def uncross_opening_auction(
+        self, *, reference_price: int | None = None, seq: int | None = None
+    ) -> int:
+        """Append an ``UncrossOpeningAuction`` command frame and return its sequence number."""
+        if reference_price is None:
+            payload = b"\x00" * 16
+        else:
+            payload = struct.pack("<B7xQ", 1, reference_price)
+        return self._append_frame(7, payload, seq=seq)
+
     def to_bytes(self) -> bytes:
         """Return the encoded binary log bytes."""
         return bytes(self._buffer)
@@ -494,7 +544,7 @@ def _decode_wal_payload(
     stored_crc: int,
     offset: int,
 ) -> WalFrame:
-    if kind == 1:
+    if kind in (1, 5):
         if payload[15] != 0:
             raise ChronicleError(
                 f"corrupt WAL frame at offset {offset}: nonzero add.reserved byte",
@@ -515,12 +565,13 @@ def _decode_wal_payload(
                 f"corrupt WAL frame at offset {offset}: invalid add.side byte {side_b}",
                 exit_code=1,
             )
-        order_type = _BYTE_TO_ORDER_TYPE.get(type_b)
-        if order_type is None:
+        if (kind == 1 and type_b not in (0, 1, 2, 3)) or (kind == 5 and type_b != 4):
             raise ChronicleError(
                 f"corrupt WAL frame at offset {offset}: invalid add.order_type byte {type_b}",
                 exit_code=1,
             )
+        order_type = _BYTE_TO_ORDER_TYPE[type_b]
+        display_qty = struct.unpack_from("<Q", payload, 40)[0] if kind == 5 else None
         if stp_b == 255:
             stp: str | None = None
         else:
@@ -542,6 +593,7 @@ def _decode_wal_payload(
             qty=qty,
             payload=payload,
             crc32c=stored_crc,
+            display_qty=display_qty,
         )
     if kind == 2:
         if payload[8:16] != b"\x00" * 8:
@@ -583,24 +635,78 @@ def _decode_wal_payload(
             payload=payload,
             crc32c=stored_crc,
         )
-    if payload[24:32] != b"\x00" * 8:
+    if kind == 4:
+        if payload[24:32] != b"\x00" * 8:
+            raise ChronicleError(
+                f"corrupt WAL frame at offset {offset}: nonzero amend.reserved bytes",
+                exit_code=1,
+            )
+        order_id, new_price, new_qty = struct.unpack_from("<QQQ", payload, 0)
+        return WalFrame(
+            sequence=seq,
+            command_type=command_type,
+            order_id=order_id,
+            participant=None,
+            side=None,
+            order_type=None,
+            stp=None,
+            price=new_price,
+            qty=new_qty,
+            payload=payload,
+            crc32c=stored_crc,
+        )
+    if kind == 6:
+        if payload != b"\x00" * 8:
+            raise ChronicleError(
+                f"corrupt WAL frame at offset {offset}: nonzero enter_auction.reserved bytes",
+                exit_code=1,
+            )
+        return WalFrame(
+            sequence=seq,
+            command_type=command_type,
+            order_id=None,
+            participant=None,
+            side=None,
+            order_type=None,
+            stp=None,
+            price=None,
+            qty=None,
+            payload=payload,
+            crc32c=stored_crc,
+        )
+    if payload[1:8] != b"\x00" * 7:
         raise ChronicleError(
-            f"corrupt WAL frame at offset {offset}: nonzero amend.reserved bytes",
+            f"corrupt WAL frame at offset {offset}: nonzero uncross_auction.reserved bytes",
             exit_code=1,
         )
-    order_id, new_price, new_qty = struct.unpack_from("<QQQ", payload, 0)
+    has_ref = payload[0]
+    if has_ref == 0:
+        if payload[8:16] != b"\x00" * 8:
+            raise ChronicleError(
+                f"corrupt WAL frame at offset {offset}: nonzero uncross_auction.ref_price bytes",
+                exit_code=1,
+            )
+        ref_price: int | None = None
+    elif has_ref == 1:
+        (ref_price,) = struct.unpack_from("<Q", payload, 8)
+    else:
+        raise ChronicleError(
+            f"corrupt WAL frame at offset {offset}: invalid uncross_auction.has_ref byte {has_ref}",
+            exit_code=1,
+        )
     return WalFrame(
         sequence=seq,
         command_type=command_type,
-        order_id=order_id,
+        order_id=None,
         participant=None,
         side=None,
         order_type=None,
         stp=None,
-        price=new_price,
-        qty=new_qty,
+        price=None,
+        qty=None,
         payload=payload,
         crc32c=stored_crc,
+        reference_price=ref_price,
     )
 
 
@@ -881,7 +987,7 @@ def read_snapshot_header(source: PathInput | bytes) -> SnapshotHeader:
 
     if magic != _SNAPSHOT_MAGIC:
         raise ChronicleError(f"corrupt snapshot: bad magic {magic!r}", exit_code=1)
-    if version != 1:
+    if version not in (1, 2):
         raise ChronicleError(
             f"corrupt snapshot: unsupported version {version}", exit_code=1
         )
@@ -890,9 +996,41 @@ def read_snapshot_header(source: PathInput | bytes) -> SnapshotHeader:
             f"corrupt snapshot: bad header_len {header_len}", exit_code=1
         )
 
-    expected_len = (
-        68 + 8 * max_orders + 20 * grid_len + 56 * live_order_count
-    )
+    if version == 1:
+        if reserved != 0:
+            raise ChronicleError(
+                "corrupt snapshot: nonzero header.reserved field", exit_code=1
+            )
+        phase = "continuous"
+        split_levels = False
+        expected_len = (
+            68 + 8 * max_orders + 20 * grid_len + 56 * live_order_count
+        )
+    else:
+        phase_byte = data[60]
+        split_byte = data[61]
+        if data[62:64] != b"\x00\x00":
+            raise ChronicleError(
+                "corrupt snapshot: nonzero header.reserved field", exit_code=1
+            )
+        phase = _PHASE_TO_STR.get(phase_byte, "")
+        if not phase:
+            raise ChronicleError(
+                f"corrupt snapshot: invalid phase {phase_byte}", exit_code=1
+            )
+        if split_byte not in (0, 1):
+            raise ChronicleError(
+                f"corrupt snapshot: invalid split_levels {split_byte}", exit_code=1
+            )
+        split_levels = split_byte == 1
+        level_arrays = 2 if split_levels else 1
+        expected_len = (
+            68
+            + 8 * max_orders
+            + level_arrays * 28 * grid_len
+            + 72 * live_order_count
+        )
+
     if actual_len != expected_len:
         raise ChronicleError(
             f"corrupt snapshot: byte length mismatch (expected {expected_len}, found {actual_len})",
@@ -902,10 +1040,6 @@ def read_snapshot_header(source: PathInput | bytes) -> SnapshotHeader:
         raise ChronicleError(
             f"corrupt snapshot: next_seq {next_seq} != last_included_seq + 1 ({last_included_seq + 1})",
             exit_code=1,
-        )
-    if reserved != 0:
-        raise ChronicleError(
-            "corrupt snapshot: nonzero header.reserved field", exit_code=1
         )
     default_stp = _BYTE_TO_STP.get(default_stp_raw)
     if default_stp is None:
@@ -961,6 +1095,8 @@ def read_snapshot_header(source: PathInput | bytes) -> SnapshotHeader:
         ),
         byte_len=actual_len,
         crc32c=stored_crc,
+        phase=phase,
+        split_levels=split_levels,
     )
 
 
@@ -1468,3 +1604,27 @@ def inspect(
         live_orders=int(data["live_orders"]) if data.get("live_orders") is not None else None,
         config=cfg,
     )
+
+
+try:
+    from ._native import PyBook, replay_cwal_to_arrow  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - pure-Python fallback before maturin build
+    HAS_NATIVE = False
+
+    class PyBook:  # type: ignore[no-redef]
+        """Placeholder raised when the compiled ``_native`` extension is unavailable."""
+
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            raise ChronicleError(
+                "native chronicle_lob._native extension is not built in this environment",
+                exit_code=2,
+            )
+
+    def replay_cwal_to_arrow(*args: object, **kwargs: object) -> dict[str, object]:
+        """Placeholder raised when the compiled ``_native`` extension is unavailable."""
+        raise ChronicleError(
+            "native chronicle_lob._native extension is not built in this environment",
+            exit_code=2,
+        )
+else:
+    HAS_NATIVE = True

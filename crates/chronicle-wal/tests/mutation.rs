@@ -959,6 +959,7 @@ fn regression_invalid_order_fields_and_links_rejected() {
             head: u32::MAX,
             tail: u32::MAX,
             qty: 0,
+            hidden_qty: 0,
             count: 0,
         };
         640
@@ -967,6 +968,7 @@ fn regression_invalid_order_fields_and_links_rejected() {
         head: 0,
         tail: 0,
         qty: 10,
+        hidden_qty: 0,
         count: 1,
     };
     let mut free_links = vec![u32::MAX; 32];
@@ -977,11 +979,13 @@ fn regression_invalid_order_fields_and_links_rejected() {
     }
     let valid_state = SnapshotState {
         config: config(),
+        phase: chronicle_core::SessionPhase::Continuous,
         next_seq: 2,
         generations: vec![1; 32],
         free_list_head: 1,
         free_links,
         levels,
+        ask_levels: Vec::new(),
         live_orders: vec![LiveOrderState {
             slot: 0,
             generation: 1,
@@ -989,6 +993,8 @@ fn regression_invalid_order_fields_and_links_rejected() {
             participant: ParticipantId(1),
             price_idx: 99,
             qty: 10,
+            hidden_qty: 0,
+            peak_qty: 0,
             side: Side::Ask,
             prev: u32::MAX,
             next: u32::MAX,
@@ -1112,6 +1118,7 @@ fn regression_zero_price_at_grid_start_zero_rejected() {
             head: u32::MAX,
             tail: u32::MAX,
             qty: 0,
+            hidden_qty: 0,
             count: 0,
         };
         64
@@ -1120,6 +1127,7 @@ fn regression_zero_price_at_grid_start_zero_rejected() {
         head: 0,
         tail: 0,
         qty: 10,
+        hidden_qty: 0,
         count: 1,
     };
     let mut free_links = vec![u32::MAX; 8];
@@ -1130,11 +1138,13 @@ fn regression_zero_price_at_grid_start_zero_rejected() {
     }
     let bad_state = SnapshotState {
         config: zero_start_cfg,
+        phase: chronicle_core::SessionPhase::Continuous,
         next_seq: 2,
         generations: vec![1; 8],
         free_list_head: 1,
         free_links,
         levels,
+        ask_levels: Vec::new(),
         live_orders: vec![LiveOrderState {
             slot: 0,
             generation: 1,
@@ -1142,6 +1152,8 @@ fn regression_zero_price_at_grid_start_zero_rejected() {
             participant: ParticipantId(1),
             price_idx: 0,
             qty: 10,
+            hidden_qty: 0,
+            peak_qty: 0,
             side: Side::Bid,
             prev: u32::MAX,
             next: u32::MAX,

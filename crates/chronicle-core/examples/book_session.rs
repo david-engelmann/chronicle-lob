@@ -71,6 +71,23 @@ fn format_event(event: &ExecutionEvent) -> String {
         ExecutionEvent::SelfTradePrevented { seq, order_id } => {
             format!("{seq} self-trade-prevented order={}", order_id.0)
         }
+        ExecutionEvent::IcebergReplenished {
+            seq,
+            order_id,
+            visible_qty,
+            hidden_qty,
+        } => format!(
+            "{seq} iceberg-replenished order={} visible={visible_qty} hidden={hidden_qty}",
+            order_id.0
+        ),
+        ExecutionEvent::PhaseChanged { seq, phase } => {
+            format!("{seq} phase-changed phase={phase:?}")
+        }
+        ExecutionEvent::AuctionUncrossed {
+            seq,
+            clearing_price,
+            matched_qty,
+        } => format!("{seq} auction-uncrossed price={clearing_price} matched={matched_qty}"),
     }
 }
 

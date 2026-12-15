@@ -154,10 +154,18 @@ state mutation. The tick index stored inside the book is
 (tick - grid_start_tick) as u32, a dense index into the level arrays and
 the bitmaps.
 
-### 3.3 Order types and STP policies
+### 3.3 Order types, session phases, and STP policies
 
-OrderType: Limit, Ioc (immediate or cancel), Fok (fill or kill), PostOnly.
-Time in force is folded into the type; there is no separate TIF field.
+`OrderType`: `Limit`, `Ioc` (immediate or cancel), `Fok` (fill or kill),
+`PostOnly`, and `Iceberg { display_qty }` (exposes `display_qty` on the
+book and replenishes from hidden reserve at the tail of its price level
+whenever the visible slice fills). Time in force is folded into the type;
+there is no separate TIF field.
+
+`SessionPhase`: `Continuous` (standard uncrossed continuous matching) and
+`OpeningAuction` (crossed `Limit` and `Iceberg` accumulation on separated
+bid and ask level arrays until `uncross_opening_auction` clears the book at
+a uniform price and returns to `Continuous`).
 
 StpPolicy: CancelIncoming, CancelResting, CancelBoth. The policy that
 applies to a potential self-trade is the policy carried by the incoming
@@ -657,6 +665,12 @@ Kind 3, CancelByParticipant, 16 bytes: participant u32 at 0, reserved
 Kind 4, Amend, 32 bytes: order_id u64 at 0, new_price u64 at 8,
 new_qty u64 at 16, reserved u64 zero at 24.
 
+Kind 5, AddIceberg, 48 bytes: identical to Kind 1 bytes 0..40 (with `order_type = 4`), plus `display_qty u64` at 40..48.
+
+Kind 6, EnterOpeningAuction, 8 bytes: 8 reserved zero bytes.
+
+Kind 7, UncrossOpeningAuction, 16 bytes: `has_reference u8` at 0 (`0` or `1`), 7 reserved zero bytes at 1..8, and `reference_price u64` at 8..16 (must be zero when `has_reference == 0`).
+
 No other kinds exist in version 1. An unknown kind byte is corruption
 (CorruptWalRecord), not a skip: skipping a command would silently change
 recovered state.
@@ -782,7 +796,7 @@ Header, 64 bytes:
 | Offset | Width | Field | Value |
 | --- | --- | --- | --- |
 | 0 | 4 | magic | Bytes 0x43 0x53 0x4E 0x50, ASCII "CSNP". |
-| 4 | 2 | version | u16, value 1. |
+| 4 | 2 | version | u16, value 1 (`CSNP` v1, continuous non-iceberg) or 2 (`CSNP` v2, phase/iceberg/split levels). |
 | 6 | 2 | header_len | u16, value 64. |
 | 8 | 8 | last_included_seq | u64, seq of the last command reflected in this snapshot. |
 | 16 | 8 | next_seq | u64, must equal last_included_seq + 1. Stored explicitly so a mismatch is detectable corruption, not a recomputation. |
@@ -793,7 +807,7 @@ Header, 64 bytes:
 | 48 | 4 | grid_len | u32. |
 | 52 | 4 | default_stp | u8 value stored in a u32 slot for alignment, plus zero padding. |
 | 56 | 4 | free_list_head | u32, SlotIdx of the first free slot in allocation order, or NIL (u32::MAX) when the arena is full. |
-| 60 | 4 | reserved | u32, zero. |
+| 60 | 4 | flags / reserved | In v1: u32 zero. In v2: `phase u8` at 60 (`0` Continuous, `1` OpeningAuction), `split_levels u8` at 61 (`0` single array, `1` bid + ask arrays), and 2 zero reserved bytes at 62..64. |
 
 Body, in fixed order:
 

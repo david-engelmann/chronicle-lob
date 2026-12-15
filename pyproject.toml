@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "chronicle-lob"
-version = "0.5.0"
+version = "1.0.0"
 description = "Deterministic limit order book CLI, CWAL binary encoder, and typed replay and benchmark SDK."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,7 +19,7 @@ keywords = [
     "replay",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Financial and Insurance Industry",
@@ -47,10 +47,23 @@ Documentation = "https://docs.rs/chronicle-core"
 Changelog = "https://github.com/david-engelmann/chronicle-lob/blob/main/CHANGELOG.md"
 Issues = "https://github.com/david-engelmann/chronicle-lob/issues"
 
+[project.scripts]
+chronicle-cli = "chronicle_lob._cli:main"
+
 [tool.maturin]
-manifest-path = "crates/chronicle-cli/Cargo.toml"
-bindings = "bin"
+manifest-path = "crates/chronicle-py/Cargo.toml"
+bindings = "pyo3"
 python-source = "python"
-module-name = "chronicle_lob"
+module-name = "chronicle_lob._native"
 strip = true
-include = ["LICENSE-MIT", "LICENSE-APACHE"]
+include = [
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    { path = "Cargo.toml", format = "sdist" },
+    { path = "Cargo.lock", format = "sdist" },
+    { path = "crates/chronicle-py/Cargo.lock", format = "sdist" },
+    { path = "crates/chronicle-core/**/*", format = "sdist" },
+    { path = "crates/chronicle-wal/**/*", format = "sdist" },
+    { path = "crates/chronicle-cli/**/*", format = "sdist" },
+    { path = "crates/chronicle-py/**/*", format = "sdist" },
+]

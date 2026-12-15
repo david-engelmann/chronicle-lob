@@ -729,3 +729,309 @@ fn single_pass_overflow_fallback_rests_after_partial_fill() {
         assert_eq!(ov.best_bid(), Some((10, u64::MAX - 70)));
     }
 }
+
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "end-to-end iceberg lifecycle scenario"
+)]
+fn iceberg_replenishment_amend_and_validation() {
+    use chronicle_core::{ExecutionEvent, LiveOrderState, SessionPhase};
+    let cfg = BookConfig {
+        max_orders: 32,
+        grid_len: 128,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    };
+    let mut book = Book::new(cfg).unwrap();
+    let mut storage = Vec::with_capacity(64);
+
+    // Zero display_qty is rejected without advancing seq.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        let err = book
+            .add_order(
+                OrderId(1),
+                ParticipantId(1),
+                Side::Ask,
+                OrderType::Iceberg { display_qty: 0 },
+                20,
+                10,
+                None,
+                &mut ev,
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            BookError::InvalidDisplayQuantity {
+                display_qty: 0,
+                total_qty: 10
+            }
+        );
+        assert_eq!(book.next_seq(), 1);
+    }
+
+    // Rest ask iceberg(display=3, total=10) behind regular ask(qty=2) at 20, then behind regular ask(qty=4) at 20.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        book.add_order(
+            OrderId(10),
+            ParticipantId(1),
+            Side::Ask,
+            OrderType::Limit,
+            20,
+            2,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+        ev.clear();
+        book.add_order(
+            OrderId(11),
+            ParticipantId(2),
+            Side::Ask,
+            OrderType::Iceberg { display_qty: 3 },
+            20,
+            10,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+        ev.clear();
+        book.add_order(
+            OrderId(12),
+            ParticipantId(3),
+            Side::Ask,
+            OrderType::Limit,
+            20,
+            4,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+    }
+    storage.clear();
+
+    // Visible best_ask shows 2 + 3 + 4 = 9; order 11 reserve hidden_qty is 7.
+    assert_eq!(book.best_ask(), Some((20, 9)));
+    let lvl = book.level_at_side(Side::Ask, 20).unwrap().unwrap();
+    assert_eq!(lvl.total_qty, 9);
+    assert_eq!(book.order_hidden_qty(OrderId(11)), Some(7));
+
+    // Sweep 5 lots on bid: consumes order 10 (2) + order 11 visible slice (3),
+    // replenishing order 11 at the tail of level 20 behind order 12.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        let n = book
+            .add_order(
+                OrderId(20),
+                ParticipantId(9),
+                Side::Bid,
+                OrderType::Ioc,
+                20,
+                5,
+                None,
+                &mut ev,
+            )
+            .unwrap();
+        assert_eq!(
+            &storage[..n],
+            &[
+                ExecutionEvent::Trade {
+                    seq: 4,
+                    maker_order_id: OrderId(10),
+                    taker_order_id: OrderId(20),
+                    price: 20,
+                    qty: 2,
+                },
+                ExecutionEvent::Filled {
+                    seq: 4,
+                    order_id: OrderId(10),
+                },
+                ExecutionEvent::Trade {
+                    seq: 4,
+                    maker_order_id: OrderId(11),
+                    taker_order_id: OrderId(20),
+                    price: 20,
+                    qty: 3,
+                },
+                ExecutionEvent::IcebergReplenished {
+                    seq: 4,
+                    order_id: OrderId(11),
+                    visible_qty: 3,
+                    hidden_qty: 4,
+                },
+                ExecutionEvent::Filled {
+                    seq: 4,
+                    order_id: OrderId(20),
+                },
+            ]
+        );
+    }
+    storage.clear();
+
+    let order_ids: Vec<u64> = book
+        .orders_at_side(Side::Ask, 20)
+        .unwrap()
+        .map(|o| o.order_id.0)
+        .collect();
+    assert_eq!(order_ids, vec![12, 11]);
+    assert_eq!(book.order_hidden_qty(OrderId(11)), Some(4));
+    assert_eq!(book.order_peak_qty(OrderId(11)), Some(3));
+
+    // Amend order 11 downward (7 -> 5 total): preserves visible=3, reduces hidden=2, keeps FIFO queue order [12, 11].
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        book.amend_order(OrderId(11), 20, 5, &mut ev).unwrap();
+    }
+    storage.clear();
+    assert_eq!(book.get_order(OrderId(11)).unwrap().qty, 3);
+    assert_eq!(book.order_hidden_qty(OrderId(11)), Some(2));
+    // Amend up (5 -> 8 total) appends at tail and keeps display=3, hidden=5.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        book.amend_order(OrderId(11), 20, 8, &mut ev).unwrap();
+    }
+    storage.clear();
+    let snap = book.capture_snapshot_state();
+    assert_eq!(snap.phase, SessionPhase::Continuous);
+    let live11: &LiveOrderState = snap
+        .live_orders
+        .iter()
+        .find(|o| o.order_id == OrderId(11))
+        .unwrap();
+    assert_eq!((live11.qty, live11.hidden_qty, live11.peak_qty), (3, 5, 3));
+
+    // Cancel removes visible + hidden reserve cleanly.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        book.cancel_order(OrderId(11), &mut ev).unwrap();
+    }
+    assert_eq!(book.best_ask(), Some((20, 4)));
+    book.debug_assert_invariants();
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "end-to-end opening auction scenario")]
+fn opening_auction_accumulation_tie_breaking_and_uncross() {
+    use chronicle_core::{ExecutionEvent, SessionPhase};
+    let cfg = BookConfig {
+        max_orders: 32,
+        grid_len: 128,
+        tick_size: 1,
+        grid_start_tick: 1,
+        default_stp: StpPolicy::CancelIncoming,
+    };
+    let mut book = Book::new(cfg).unwrap();
+    let mut storage = Vec::with_capacity(64);
+
+    // Uncross rejected while Continuous.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        assert_eq!(
+            book.uncross_opening_auction(None, &mut ev).unwrap_err(),
+            BookError::InvalidPhase {
+                expected: SessionPhase::OpeningAuction,
+                actual: SessionPhase::Continuous,
+            }
+        );
+    }
+
+    // Enter OpeningAuction; re-entering is rejected.
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        book.enter_opening_auction(&mut ev).unwrap();
+        assert_eq!(
+            ev.written(),
+            &[ExecutionEvent::PhaseChanged {
+                seq: 1,
+                phase: SessionPhase::OpeningAuction,
+            }]
+        );
+        ev.clear();
+        assert_eq!(
+            book.enter_opening_auction(&mut ev).unwrap_err(),
+            BookError::InvalidPhase {
+                expected: SessionPhase::Continuous,
+                actual: SessionPhase::OpeningAuction,
+            }
+        );
+        ev.clear();
+        // Immediate order types rejected during OpeningAuction.
+        assert_eq!(
+            book.add_order(
+                OrderId(99),
+                ParticipantId(1),
+                Side::Bid,
+                OrderType::Ioc,
+                10,
+                5,
+                None,
+                &mut ev,
+            )
+            .unwrap_err(),
+            BookError::OrderTypeNotAllowedInPhase {
+                order_type: OrderType::Ioc,
+                phase: SessionPhase::OpeningAuction,
+            }
+        );
+    }
+    storage.clear();
+
+    // Build crossed book:
+    // Bids: 10 at 105, 5 at 103
+    // Asks: 5 at 101, 10 at 104
+    // At price 104: cum_bid = 10, cum_ask = 15, matched = 10, imbalance = 5.
+    // At price 103: cum_bid = 15, cum_ask = 5, matched = 5.
+    // At price 101: cum_bid = 15, cum_ask = 5, matched = 5.
+    // Clearing price must be 104 with matched = 10!
+    for (id, p, side, px, q) in [
+        (1u64, 1u32, Side::Bid, 105u64, 10u64),
+        (2, 2, Side::Bid, 103, 5),
+        (3, 3, Side::Ask, 101, 5),
+        (4, 4, Side::Ask, 104, 10),
+    ] {
+        let mut ev = EventBuffer::new(&mut storage);
+        book.add_order(
+            OrderId(id),
+            ParticipantId(p),
+            side,
+            OrderType::Limit,
+            px,
+            q,
+            None,
+            &mut ev,
+        )
+        .unwrap();
+        storage.clear();
+    }
+    assert_eq!(book.phase(), SessionPhase::OpeningAuction);
+    assert_eq!(book.best_bid(), Some((105, 10)));
+    assert_eq!(book.best_ask(), Some((101, 5)));
+
+    {
+        let mut ev = EventBuffer::new(&mut storage);
+        let n = book.uncross_opening_auction(Some(102), &mut ev).unwrap();
+        let events = &storage[..n];
+        assert!(matches!(
+            events[n - 2],
+            ExecutionEvent::AuctionUncrossed {
+                clearing_price: 104,
+                matched_qty: 10,
+                ..
+            }
+        ));
+        assert!(matches!(
+            events[n - 1],
+            ExecutionEvent::PhaseChanged {
+                phase: SessionPhase::Continuous,
+                ..
+            }
+        ));
+    }
+    assert_eq!(book.phase(), SessionPhase::Continuous);
+    assert_eq!(book.best_bid(), Some((103, 5)));
+    assert_eq!(book.best_ask(), Some((104, 5)));
+    book.debug_assert_invariants();
+}

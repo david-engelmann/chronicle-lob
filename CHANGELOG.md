@@ -5,6 +5,15 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+### Added
+
+- Full exchange order and session lifecycle in `chronicle-core` (`#![forbid(unsafe_code)]`, `std`-only): `OrderType::Iceberg { display_qty }` with automatic FIFO tail replenishment and `IcebergReplenished`, plus `SessionPhase::{Continuous, OpeningAuction}` (`enter_opening_auction` / `uncross_opening_auction`) solving uniform clearing prices with deterministic tie-breaking, zero-allocation steady state (`alloc_proof.rs`), and differential `ReferenceBook` proptests (`prop_iceberg_matches_reference`, `prop_opening_auction_matches_reference`).
+- Backward-compatible `CWAL` v1 command frames (`KIND_ADD_ICEBERG = 5`, `KIND_ENTER_AUCTION = 6`, `KIND_UNCROSS_AUCTION = 7`) and `CSNP` v2 structural snapshots (retaining `CSNP` v1 layout for continuous non-iceberg books) across `chronicle-wal`, `chronicle-cli`, and pure-Python `chronicle_lob`.
+- Native zero-copy Python engine crate (`crates/chronicle-py`, `pyo3` + `pyo3-arrow` + `arrow-array` `58` under `abi3-py310`): `PyBook`, vectorized `step_arrow`, `replay_cwal_to_arrow` returning Arrow C Data Interface (`__arrow_c_stream__`) PyCapsules, and unified `chronicle-cli` console entry point.
+- Portable zero-`unsafe` cold-cache microbenchmark (`crates/chronicle-core/benches/rare_action.rs`) covering `Repeated`, `Periodic`, `Shuffled`, and `RareAction` (99.9% passive add/cancel vs 0.1% multi-level sweep) with explicit LLC thrashing.
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

@@ -138,6 +138,9 @@ fn kind_of(code: u8) -> OrderType {
         4 => OrderType::Ioc,
         5 => OrderType::Fok,
         6 => OrderType::PostOnly,
+        7..=14 => OrderType::Iceberg {
+            display_qty: u64::from(code - 6),
+        },
         _ => OrderType::Limit,
     }
 }
@@ -342,7 +345,8 @@ fn run_op(book: &mut Book, op: &Op, capacity: usize) -> Result<Vec<ExecutionEven
 /// stream or the exact rejection.
 #[allow(
     clippy::too_many_arguments,
-    reason = "mirrors the public add_order parameter list"
+    clippy::too_many_lines,
+    reason = "mirrors the public add_order parameter list and rejection arms"
 )]
 fn apply_add(
     book: &mut Book,
@@ -358,6 +362,19 @@ fn apply_add(
     let side = if is_bid { Side::Bid } else { Side::Ask };
     let order_type = kind_of(kind);
     let stp = stp_of(stp_code);
+    if let OrderType::Iceberg { display_qty } = order_type
+        && (display_qty == 0 || display_qty > qty)
+    {
+        let err = add_rejection(book, id, participant, side, order_type, price, qty, stp);
+        prop_assert_eq!(
+            err,
+            BookError::InvalidDisplayQuantity {
+                display_qty,
+                total_qty: qty,
+            }
+        );
+        return Ok(());
+    }
     if oracle.contains(id) {
         let mut storage = Vec::with_capacity(64);
         let mut events = EventBuffer::new(&mut storage);
@@ -428,6 +445,19 @@ fn apply_add(
                 BookError::FokInsufficientLiquidity {
                     requested: qty,
                     available
+                }
+            );
+        }
+        Err(OracleReject::InvalidDisplayQuantity {
+            display_qty,
+            total_qty,
+        }) => {
+            let err = add_rejection(book, id, participant, side, order_type, price, qty, stp);
+            prop_assert_eq!(
+                err,
+                BookError::InvalidDisplayQuantity {
+                    display_qty,
+                    total_qty,
                 }
             );
         }
@@ -1358,4 +1388,153 @@ fn seeded_proptest_runner_is_deterministic_per_stream() {
     assert_eq!(sample_stream(42, "alpha"), sample_stream(42, "alpha"));
     assert_ne!(sample_stream(42, "alpha"), sample_stream(43, "alpha"));
     assert_ne!(sample_stream(42, "alpha"), sample_stream(42, "beta"));
+}
+
+fn iceberg_op_strategy() -> impl Strategy<Value = Op> {
+    prop_oneof![
+        5 => (
+            1u64..=24,
+            0u32..3,
+            any::<bool>(),
+            95u64..=106,
+            1u64..=24,
+            0u8..=14,
+            0u8..=3,
+        )
+            .prop_map(|(id, participant, is_bid, price, qty, kind, stp_code)| Op::Add {
+                id,
+                participant,
+                is_bid,
+                price,
+                qty,
+                kind,
+                stp_code,
+            }),
+        2 => (1u64..=24).prop_map(|id| Op::Cancel { id }),
+        2 => (1u64..=24, 95u64..=106, 1u64..=24).prop_map(|(id, new_price, new_qty)| Op::Amend {
+            id,
+            new_price,
+            new_qty,
+        }),
+        1 => (0u32..3).prop_map(|participant| Op::CancelByParticipant { participant }),
+    ]
+}
+
+/// Differential oracle for mixed `Limit`, `Iceberg`, `Ioc`, `Fok`, `PostOnly`,
+/// `Amend`, `Cancel`, and `CancelByParticipant` streams.
+#[test]
+fn prop_iceberg_matches_reference() {
+    run_seeded_proptest(
+        "prop_iceberg_matches_reference",
+        prop::collection::vec(iceberg_op_strategy(), 0..140),
+        |ops| {
+            let mut book = test_book();
+            let mut oracle = ReferenceBook::new();
+            for op in &ops {
+                apply_op(&mut book, &mut oracle, op)?;
+            }
+            Ok(())
+        },
+    );
+}
+
+#[derive(Clone, Debug)]
+enum AuctionCycleOp {
+    Enter,
+    Op(Op),
+    Uncross(Option<u64>),
+}
+
+fn auction_cycle_strategy() -> impl Strategy<Value = Vec<AuctionCycleOp>> {
+    let body = prop_oneof![
+        5 => (1u64..=24, 0u32..3, any::<bool>(), 95u64..=106, 1u64..=20, 0u8..=10).prop_map(
+            |(id, participant, is_bid, price, qty, kind_sel)| {
+                let kind = if kind_sel < 5 { 0 } else { 7 + (kind_sel - 5) };
+                AuctionCycleOp::Op(Op::Add {
+                    id,
+                    participant,
+                    is_bid,
+                    price,
+                    qty,
+                    kind,
+                    stp_code: 0,
+                })
+            }
+        ),
+        2 => (1u64..=24).prop_map(|id| AuctionCycleOp::Op(Op::Cancel { id })),
+        2 => (1u64..=24, 95u64..=106, 1u64..=20).prop_map(|(id, new_price, new_qty)| {
+            AuctionCycleOp::Op(Op::Amend {
+                id,
+                new_price,
+                new_qty,
+            })
+        }),
+        1 => prop::option::of(95u64..=106).prop_map(AuctionCycleOp::Uncross),
+        1 => Just(AuctionCycleOp::Enter),
+    ];
+    prop::collection::vec(body, 0..120)
+}
+
+/// Differential oracle for `OpeningAuction` entry, crossed `Limit`/`Iceberg`
+/// accumulation, cancels/amends, uniform-price uncross, and return to `Continuous`.
+#[test]
+fn prop_opening_auction_matches_reference() {
+    run_seeded_proptest(
+        "prop_opening_auction_matches_reference",
+        auction_cycle_strategy(),
+        |steps| {
+            let mut book = test_book();
+            let mut oracle = ReferenceBook::new();
+            let mut storage = Vec::with_capacity(4096);
+            for step in &steps {
+                storage.clear();
+                match *step {
+                    AuctionCycleOp::Enter => {
+                        let mut events = EventBuffer::new(&mut storage);
+                        if let Some(expected) = oracle.enter_opening_auction() {
+                            let n = book
+                                .enter_opening_auction(&mut events)
+                                .expect("enter auction");
+                            prop_assert_eq!(&storage[..n], expected.as_slice());
+                        } else {
+                            let err = book
+                                .enter_opening_auction(&mut events)
+                                .expect_err("double enter rejects");
+                            prop_assert_eq!(
+                                err,
+                                BookError::InvalidPhase {
+                                    expected: crate::SessionPhase::Continuous,
+                                    actual: crate::SessionPhase::OpeningAuction,
+                                }
+                            );
+                        }
+                        assert_agreement(&book, &oracle);
+                    }
+                    AuctionCycleOp::Uncross(ref_px) => {
+                        let mut events = EventBuffer::new(&mut storage);
+                        if let Some(expected) = oracle.uncross_opening_auction(ref_px, 1) {
+                            let n = book
+                                .uncross_opening_auction(ref_px, &mut events)
+                                .expect("uncross auction");
+                            prop_assert_eq!(&storage[..n], expected.as_slice());
+                        } else {
+                            let err = book
+                                .uncross_opening_auction(ref_px, &mut events)
+                                .expect_err("uncross outside auction rejects");
+                            prop_assert_eq!(
+                                err,
+                                BookError::InvalidPhase {
+                                    expected: crate::SessionPhase::OpeningAuction,
+                                    actual: crate::SessionPhase::Continuous,
+                                }
+                            );
+                        }
+                        assert_agreement(&book, &oracle);
+                    }
+                    AuctionCycleOp::Op(ref op) => apply_op(&mut book, &mut oracle, op)?,
+                }
+            }
+            Ok(())
+        },
+    );
 }

@@ -19,7 +19,7 @@ on:
       version:
         description: "Published release version to verify"
         required: true
-        default: "0.5.0"
+        default: "1.0.0"
   schedule:
     - cron: "17 6 * * 1"
 
@@ -31,7 +31,7 @@ env:
   RUST_BACKTRACE: "1"
   # The fallback restates the workflow_dispatch input default above, since
   # scheduled runs carry no inputs. Keep the two in step at a release bump.
-  CHRONICLE_VERSION: ${{ inputs.version || '0.5.0' }}
+  CHRONICLE_VERSION: ${{ inputs.version || '1.0.0' }}
 
 jobs:
   scratch-project:
@@ -133,7 +133,7 @@ jobs:
       - name: Install chronicle-lob from PyPI in a clean virtual environment
         run: |
           python3 -m venv "$RUNNER_TEMP/chronicle-pypi-venv"
-          "$RUNNER_TEMP/chronicle-pypi-venv/bin/python" -m pip install chronicle-lob==$CHRONICLE_VERSION
+          "$RUNNER_TEMP/chronicle-pypi-venv/bin/python" -m pip install "chronicle-lob==$CHRONICLE_VERSION" pyarrow
           "$RUNNER_TEMP/chronicle-pypi-venv/bin/chronicle-cli" --version
       - name: Exercise SDK bench, WalBuilder, read_wal_frames, snapshot, and read_snapshot_header
         run: |
@@ -179,6 +179,22 @@ jobs:
               assert header.next_seq == 5
               assert header.live_order_count == 1
               assert header.config == config
+
+              import pyarrow as pa
+              assert chronicle_lob.HAS_NATIVE
+              native_book = chronicle_lob.PyBook(64, 640, 1, 1)
+              native_book.add_order(1, 10, "bid", 100, 5)
+              assert native_book.best_bid() == (100, 5)
+              arrow_out = chronicle_lob.replay_cwal_to_arrow(
+                  str(wal_path),
+                  max_orders=64,
+                  grid_len=640,
+                  tick_size=1,
+                  grid_start_tick=1,
+                  depth=5,
+              )
+              tbl = pa.RecordBatchReader.from_stream(arrow_out["events"]).read_all()
+              assert tbl.num_rows == 4
 
           print("pypi consumer ok:", chronicle_lob.__version__)
           PY

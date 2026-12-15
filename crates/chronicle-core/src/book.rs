@@ -18,8 +18,9 @@ use crate::error::BookError;
 use crate::events::{CancelReason, EventBuffer, ExecutionEvent};
 use crate::level::Levels;
 use crate::lookup::Lookup;
-use crate::types::{OrderId, OrderType, ParticipantId, Side, StpPolicy};
+use crate::types::{OrderId, OrderType, ParticipantId, SessionPhase, Side, StpPolicy};
 
+mod auction;
 mod snapshot;
 
 /// One aggregated price level in an L2 depth snapshot.
@@ -123,12 +124,18 @@ pub struct Book {
     arena: Arena,
     /// `OrderId` to (slot, generation) index.
     lookup: Lookup,
-    /// Per-tick level aggregates and list ends.
-    levels: Levels,
+    /// Per-tick bid level aggregates and list ends.
+    bid_levels: Levels,
+    /// Per-tick ask level aggregates and list ends.
+    ask_levels: Levels,
     /// Active bid levels.
     bids: Bitmap,
     /// Active ask levels.
     asks: Bitmap,
+    /// Current trading session phase.
+    phase: SessionPhase,
+    /// Number of currently live iceberg orders.
+    iceberg_count: u32,
     /// Sequence number the next accepted command will take. Starts at
     /// 1; rejected commands consume nothing.
     next_seq: u64,
@@ -179,11 +186,55 @@ impl Book {
             grid_end_tick,
             arena: Arena::new(config.max_orders),
             lookup: Lookup::new(config.max_orders),
-            levels: Levels::new(config.grid_len),
+            bid_levels: Levels::new(config.grid_len),
+            ask_levels: Levels::new(config.grid_len),
             bids: Bitmap::new(config.grid_len),
             asks: Bitmap::new(config.grid_len),
+            phase: SessionPhase::Continuous,
+            iceberg_count: 0,
             next_seq: 1,
         })
+    }
+
+    #[must_use]
+    pub(crate) const fn side_levels(&self, side: Side) -> &Levels {
+        match side {
+            Side::Bid => &self.bid_levels,
+            Side::Ask => &self.ask_levels,
+        }
+    }
+
+    pub(crate) const fn side_levels_mut(&mut self, side: Side) -> &mut Levels {
+        match side {
+            Side::Bid => &mut self.bid_levels,
+            Side::Ask => &mut self.ask_levels,
+        }
+    }
+
+    /// Current trading session phase (`Continuous` or `OpeningAuction`).
+    #[must_use]
+    pub const fn phase(&self) -> SessionPhase {
+        self.phase
+    }
+
+    /// Remaining hidden reserve quantity for a live order (`Some(0)` for
+    /// non-iceberg orders, `None` when not live).
+    #[must_use]
+    pub fn order_hidden_qty(&self, order_id: OrderId) -> Option<u64> {
+        let (slot, generation) = self.lookup.get(order_id.0)?;
+        self.arena
+            .validate_handle(slot, generation)
+            .then(|| self.arena.hidden_qty[slot as usize])
+    }
+
+    /// Replenishment display peak for a live order (`Some(0)` for
+    /// non-iceberg orders, `None` when not live).
+    #[must_use]
+    pub fn order_peak_qty(&self, order_id: OrderId) -> Option<u64> {
+        let (slot, generation) = self.lookup.get(order_id.0)?;
+        self.arena
+            .validate_handle(slot, generation)
+            .then(|| self.arena.peak_qty[slot as usize])
     }
 
     /// The configuration this book was built with.
@@ -220,7 +271,7 @@ impl Book {
     pub fn best_bid(&self) -> Option<(u64, u64)> {
         self.bids
             .highest()
-            .map(|idx| (self.price_of_idx(idx), self.levels.qty[idx as usize]))
+            .map(|idx| (self.price_of_idx(idx), self.bid_levels.qty[idx as usize]))
     }
 
     /// Best ask as `(price, aggregate qty)`, or `None` when no ask
@@ -229,7 +280,7 @@ impl Book {
     pub fn best_ask(&self) -> Option<(u64, u64)> {
         self.asks
             .lowest()
-            .map(|idx| (self.price_of_idx(idx), self.levels.qty[idx as usize]))
+            .map(|idx| (self.price_of_idx(idx), self.ask_levels.qty[idx as usize]))
     }
 
     /// Current top-of-book spread (`best_ask - best_bid`) in quote
@@ -347,23 +398,46 @@ impl Book {
     pub fn level_at(&self, price: u64) -> Result<Option<(Side, DepthLevel)>, BookError> {
         let idx = self.price_to_idx(price)?;
         let i = idx as usize;
-        if self.levels.count[i] == 0 {
+        if self.bids.contains(idx) {
+            return Ok(Some((
+                Side::Bid,
+                DepthLevel {
+                    price,
+                    total_qty: self.bid_levels.qty[i],
+                    order_count: self.bid_levels.count[i],
+                },
+            )));
+        }
+        if self.asks.contains(idx) {
+            return Ok(Some((
+                Side::Ask,
+                DepthLevel {
+                    price,
+                    total_qty: self.ask_levels.qty[i],
+                    order_count: self.ask_levels.count[i],
+                },
+            )));
+        }
+        Ok(None)
+    }
+
+    /// Query aggregated visible L2 depth for one explicit side at `price`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BookError::InvalidPriceTick`] when `price` is not on the grid.
+    pub fn level_at_side(&self, side: Side, price: u64) -> Result<Option<DepthLevel>, BookError> {
+        let idx = self.price_to_idx(price)?;
+        let lvl = self.side_levels(side);
+        let i = idx as usize;
+        if lvl.count[i] == 0 {
             return Ok(None);
         }
-        let side = if self.bids.contains(idx) {
-            Side::Bid
-        } else {
-            debug_assert!(self.asks.contains(idx));
-            Side::Ask
-        };
-        Ok(Some((
-            side,
-            DepthLevel {
-                price,
-                total_qty: self.levels.qty[i],
-                order_count: self.levels.count[i],
-            },
-        )))
+        Ok(Some(DepthLevel {
+            price,
+            total_qty: lvl.qty[i],
+            order_count: lvl.count[i],
+        }))
     }
 
     /// Return a zero-allocation FIFO iterator over the resting orders
@@ -375,12 +449,35 @@ impl Book {
     /// the configured tick grid.
     pub fn orders_at(&self, price: u64) -> Result<OrdersAt<'_>, BookError> {
         let idx = self.price_to_idx(price)?;
+        let lvl = if self.bids.contains(idx) {
+            &self.bid_levels
+        } else {
+            &self.ask_levels
+        };
         let i = idx as usize;
         Ok(OrdersAt {
             book: self,
-            head_slot: self.levels.head[i],
-            tail_slot: self.levels.tail[i],
-            remaining: self.levels.count[i] as usize,
+            head_slot: lvl.head[i],
+            tail_slot: lvl.tail[i],
+            remaining: lvl.count[i] as usize,
+        })
+    }
+
+    /// Zero-allocation FIFO iterator over resting orders on an explicit `side`
+    /// at `price` (supports dual-sided crossed levels during `OpeningAuction`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BookError::InvalidPriceTick`] when `price` is not on the grid.
+    pub fn orders_at_side(&self, side: Side, price: u64) -> Result<OrdersAt<'_>, BookError> {
+        let idx = self.price_to_idx(price)?;
+        let lvl = self.side_levels(side);
+        let i = idx as usize;
+        Ok(OrdersAt {
+            book: self,
+            head_slot: lvl.head[i],
+            tail_slot: lvl.tail[i],
+            remaining: lvl.count[i] as usize,
         })
     }
 
@@ -468,9 +565,28 @@ impl Book {
         if qty == 0 {
             return Err(BookError::InvalidQuantity { qty });
         }
+        if let OrderType::Iceberg { display_qty } = order_type
+            && (display_qty == 0 || display_qty > qty)
+        {
+            return Err(BookError::InvalidDisplayQuantity {
+                display_qty,
+                total_qty: qty,
+            });
+        }
         let price_idx = self.price_to_idx(price)?;
         if self.lookup.get(order_id.0).is_some() {
             return Err(BookError::DuplicateOrderId { order_id });
+        }
+        if self.phase == SessionPhase::OpeningAuction {
+            return self.execute_add_opening_auction(
+                order_id,
+                participant,
+                side,
+                order_type,
+                price_idx,
+                qty,
+                events,
+            );
         }
         let effective_stp = stp.unwrap_or(self.config.default_stp);
         self.execute_add(
@@ -694,12 +810,14 @@ impl Book {
         }
         let s = slot as usize;
         let old_idx = self.arena.price_idx[s];
-        let old_qty = self.arena.qty[s];
+        let old_vis = self.arena.qty[s];
+        let old_hid = self.arena.hidden_qty[s];
+        let old_total = old_vis + old_hid;
+        let peak = self.arena.peak_qty[s];
         let side = Side::from_u8(self.arena.side[s]);
-        // Phase 2, preflight. The crossing test comes first (an amend
-        // that would cross writes no events), then the one-event
-        // buffer bound, then the aggregate check on the target level.
-        if let Some(opposite_idx) = self.best_opposite_idx(side)
+        // Phase 2, preflight. In Continuous phase, crossing amends reject before checking event space.
+        if self.phase == SessionPhase::Continuous
+            && let Some(opposite_idx) = self.best_opposite_idx(side)
             && crosses(side, new_idx, opposite_idx)
         {
             return Err(BookError::AmendWouldCross {
@@ -714,28 +832,50 @@ impl Book {
                 available: events.remaining(),
             });
         }
-        let target_base =
-            self.levels.qty[new_idx as usize] - if new_idx == old_idx { old_qty } else { 0 };
-        if target_base.checked_add(new_qty).is_none() {
-            return Err(BookError::ArithmeticOverflow {
-                what: "price level quantity",
-            });
+        let preserve_priority = new_idx == old_idx && new_qty <= old_total;
+        let (new_vis, new_hid) = if preserve_priority {
+            let vis = new_qty.min(old_vis);
+            (vis, new_qty - vis)
+        } else if peak > 0 {
+            let vis = new_qty.min(peak);
+            (vis, new_qty - vis)
+        } else {
+            (new_qty, 0)
+        };
+        if !preserve_priority {
+            let lvl = self.side_levels(side);
+            let target_base =
+                lvl.qty[new_idx as usize] - if new_idx == old_idx { old_vis } else { 0 };
+            let hidden_base =
+                lvl.hidden_qty[new_idx as usize] - if new_idx == old_idx { old_hid } else { 0 };
+            if target_base.checked_add(new_vis).is_none()
+                || hidden_base.checked_add(new_hid).is_none()
+            {
+                return Err(BookError::ArithmeticOverflow {
+                    what: "price level quantity",
+                });
+            }
         }
         // Phase 3, execution.
         let seq = self.take_seq()?;
-        if new_idx == old_idx && new_qty == old_qty {
+        if new_idx == old_idx && new_qty == old_total {
             // Identical amend: a seq-consuming no-op (section 7.4).
-        } else if new_idx == old_idx && new_qty < old_qty {
+        } else if preserve_priority {
             // Reduce in place: position and priority are untouched.
-            let diff = old_qty - new_qty;
-            self.arena.qty[s] -= diff;
-            self.levels.qty[old_idx as usize] -= diff;
+            let diff_vis = old_vis - new_vis;
+            let diff_hid = old_hid - new_hid;
+            self.arena.qty[s] = new_vis;
+            self.arena.hidden_qty[s] = new_hid;
+            let lvl = self.side_levels_mut(side);
+            lvl.qty[old_idx as usize] -= diff_vis;
+            lvl.hidden_qty[old_idx as usize] -= diff_hid;
         } else {
             // Increase or reprice: the order loses its priority and
             // rejoins at the tail of the target level.
             self.unlink_from_level(slot);
             self.arena.price_idx[s] = new_idx;
-            self.arena.qty[s] = new_qty;
+            self.arena.qty[s] = new_vis;
+            self.arena.hidden_qty[s] = new_hid;
             self.link_at_tail(slot, side);
         }
         events.emit(ExecutionEvent::Amended {
@@ -788,12 +928,13 @@ impl Book {
             Side::Bid => bitmap.highest(),
             Side::Ask => bitmap.lowest(),
         };
+        let lvl = self.side_levels(side);
         while written < limit {
             let Some(idx) = cursor else { break };
             out[written] = DepthLevel {
                 price: self.price_of_idx(idx),
-                total_qty: self.levels.qty[idx as usize],
-                order_count: self.levels.count[idx as usize],
+                total_qty: lvl.qty[idx as usize],
+                order_count: lvl.count[idx as usize],
             };
             written += 1;
             cursor = match side {
@@ -818,8 +959,10 @@ impl Book {
     /// That is the intended behaviour: this is a checker, and a failed
     /// check must never be mistaken for a passing one.
     pub fn debug_assert_invariants(&self) {
-        // Crossed book (INV-BOOK-1).
-        if let (Some((bid_price, _)), Some((ask_price, _))) = (self.best_bid(), self.best_ask()) {
+        // Crossed book (INV-BOOK-1) holds whenever in Continuous trading phase.
+        if self.phase == SessionPhase::Continuous
+            && let (Some((bid_price, _)), Some((ask_price, _))) = (self.best_bid(), self.best_ask())
+        {
             assert!(
                 bid_price < ask_price,
                 "book is crossed: bid {bid_price} >= ask {ask_price}"
@@ -834,89 +977,91 @@ impl Book {
         self.assert_free_list(&seen_live);
     }
 
-    /// Per-level structure, aggregates, and lookup agreement. Returns
-    /// the set of slots seen live.
     fn assert_levels(&self) -> Vec<bool> {
         let mut seen_live = vec![false; self.config.max_orders as usize];
         let mut total_live: u32 = 0;
+        let mut total_icebergs: u32 = 0;
         assert_eq!(self.arena.capacity(), self.config.max_orders);
-        for idx in 0..self.config.grid_len {
-            let i = idx as usize;
-            let mut count: u32 = 0;
-            let mut sum: u64 = 0;
-            let mut prev = NIL;
-            let mut slot = self.levels.head[i];
-            let mut side_seen: Option<Side> = None;
-            while slot != NIL {
-                let s = slot as usize;
-                assert_eq!(
-                    self.arena.state[s],
-                    crate::arena::STATE_LIVE,
-                    "slot {slot} in a level list is not live"
-                );
-                assert_eq!(
-                    self.arena.price_idx[s], idx,
-                    "slot {slot} sits at the wrong level"
-                );
-                assert_eq!(
-                    self.arena.prev[s], prev,
-                    "slot {slot} prev link is asymmetric"
-                );
-                let side = Side::from_u8(self.arena.side[s]);
-                match side_seen {
-                    None => side_seen = Some(side),
-                    Some(existing) => {
-                        assert_eq!(existing, side, "level {idx} mixes sides");
+        for (side, bitmap, lvl) in [
+            (Side::Bid, &self.bids, &self.bid_levels),
+            (Side::Ask, &self.asks, &self.ask_levels),
+        ] {
+            for idx in 0..self.config.grid_len {
+                let i = idx as usize;
+                let mut count: u32 = 0;
+                let mut sum_vis: u64 = 0;
+                let mut sum_hid: u64 = 0;
+                let mut prev = NIL;
+                let mut slot = lvl.head[i];
+                while slot != NIL {
+                    let s = slot as usize;
+                    assert_eq!(
+                        self.arena.state[s],
+                        crate::arena::STATE_LIVE,
+                        "slot {slot} in a level list is not live"
+                    );
+                    assert_eq!(
+                        self.arena.price_idx[s], idx,
+                        "slot {slot} sits at the wrong level"
+                    );
+                    assert_eq!(
+                        self.arena.prev[s], prev,
+                        "slot {slot} prev link is asymmetric"
+                    );
+                    assert_eq!(
+                        Side::from_u8(self.arena.side[s]),
+                        side,
+                        "level {idx} mixes sides"
+                    );
+                    assert!(!seen_live[s], "slot {slot} appears in two level lists");
+                    seen_live[s] = true;
+                    assert_eq!(
+                        self.lookup.get(self.arena.order_id[s]),
+                        Some((slot, self.arena.generation[s])),
+                        "lookup disagrees with arena for slot {slot}"
+                    );
+                    assert!(self.arena.validate_handle(slot, self.arena.generation[s]));
+                    if self.arena.peak_qty[s] > 0 {
+                        total_icebergs += 1;
+                    } else {
+                        assert_eq!(
+                            self.arena.hidden_qty[s], 0,
+                            "non-iceberg slot {slot} carries hidden qty"
+                        );
                     }
+                    count += 1;
+                    sum_vis = sum_vis
+                        .checked_add(self.arena.qty[s])
+                        .expect("level quantity overflow in checker");
+                    sum_hid = sum_hid
+                        .checked_add(self.arena.hidden_qty[s])
+                        .expect("level hidden quantity overflow in checker");
+                    prev = slot;
+                    slot = self.arena.next[s];
                 }
-                assert!(!seen_live[s], "slot {slot} appears in two level lists");
-                seen_live[s] = true;
-                assert_eq!(
-                    self.lookup.get(self.arena.order_id[s]),
-                    Some((slot, self.arena.generation[s])),
-                    "lookup disagrees with arena for slot {slot}"
+                assert!(
+                    !(self.config.grid_start_tick == 0 && idx == 0 && count > 0),
+                    "level 0 holds {count} live orders when grid_start_tick is 0 (price 0 is invalid)"
                 );
-                assert!(self.arena.validate_handle(slot, self.arena.generation[s]));
-                count += 1;
-                sum = sum
-                    .checked_add(self.arena.qty[s])
-                    .expect("level quantity overflow in checker");
-                prev = slot;
-                slot = self.arena.next[s];
+                assert_eq!(lvl.count[i], count, "level {idx} cached count is wrong");
+                assert_eq!(lvl.qty[i], sum_vis, "level {idx} cached quantity is wrong");
+                assert_eq!(
+                    lvl.hidden_qty[i], sum_hid,
+                    "level {idx} cached hidden quantity is wrong"
+                );
+                assert_eq!(lvl.tail[i], prev, "level {idx} cached tail is wrong");
+                assert_eq!(bitmap.contains(idx), count > 0, "bitmap bit wrong at {idx}");
+                total_live += count;
             }
-            assert!(
-                !(self.config.grid_start_tick == 0 && idx == 0 && count > 0),
-                "level 0 holds {count} live orders when grid_start_tick is 0 (price 0 is invalid)"
-            );
-            assert_eq!(
-                self.levels.count[i], count,
-                "level {idx} cached count is wrong"
-            );
-            assert_eq!(
-                self.levels.qty[i], sum,
-                "level {idx} cached quantity is wrong"
-            );
-            assert_eq!(
-                self.levels.tail[i], prev,
-                "level {idx} cached tail is wrong"
-            );
-            // Leaf bitmap bits agree with which side rests at the level.
-            assert_eq!(
-                self.bids.contains(idx),
-                side_seen == Some(Side::Bid),
-                "bid bitmap bit wrong at {idx}"
-            );
-            assert_eq!(
-                self.asks.contains(idx),
-                side_seen == Some(Side::Ask),
-                "ask bitmap bit wrong at {idx}"
-            );
-            total_live += count;
         }
         assert_eq!(
             total_live,
             self.arena.live_count(),
             "arena live count disagrees with levels"
+        );
+        assert_eq!(
+            total_icebergs, self.iceberg_count,
+            "iceberg count disagrees with live arena"
         );
         assert_eq!(
             self.lookup.len(),
@@ -1100,11 +1245,12 @@ impl Book {
             .ok()
             .and_then(|live| live.checked_mul(2))
             .and_then(|ev| ev.checked_add(1));
-        let safe_single_pass = order_type != OrderType::Fok
+        let safe_single_pass = self.iceberg_count == 0
+            && order_type != OrderType::Fok
             && max_events.is_some_and(|bound| events.remaining() >= bound)
             && (order_type == OrderType::Ioc
                 || (self.arena.free_count() > 0
-                    && self.levels.qty[price_idx as usize]
+                    && self.side_levels(side).qty[price_idx as usize]
                         .checked_add(qty)
                         .is_some()));
         if safe_single_pass {
@@ -1174,22 +1320,33 @@ impl Book {
             });
         }
         match order_type {
-            OrderType::Limit => {
+            OrderType::Limit | OrderType::Iceberg { .. } => {
                 if self.arena.free_count() == 0 {
                     return Err(BookError::CapacityFull {
                         max_orders: self.config.max_orders,
                     });
                 }
-                if self.levels.qty[price_idx as usize]
-                    .checked_add(qty)
-                    .is_none()
+                let (vis, hid, peak) = split_order_qty(order_type, qty);
+                let lvl = self.side_levels(side);
+                if lvl.qty[price_idx as usize].checked_add(vis).is_none()
+                    || lvl.hidden_qty[price_idx as usize]
+                        .checked_add(hid)
+                        .is_none()
                 {
                     return Err(BookError::ArithmeticOverflow {
                         what: "price level quantity",
                     });
                 }
                 let seq = self.take_seq()?;
-                self.rest_order(order_id, participant, side, price_idx, qty);
+                self.rest_order_with_reserve(
+                    order_id,
+                    participant,
+                    side,
+                    price_idx,
+                    vis,
+                    hid,
+                    peak,
+                );
                 events.emit(ExecutionEvent::Accepted { seq, order_id });
                 Ok(1)
             }
@@ -1237,7 +1394,9 @@ impl Book {
                 available: events.remaining(),
             });
         }
-        let will_rest = order_type == OrderType::Limit && plan.remaining > 0 && !plan.stp_stopped;
+        let will_rest = matches!(order_type, OrderType::Limit | OrderType::Iceberg { .. })
+            && plan.remaining > 0
+            && !plan.stp_stopped;
         if will_rest {
             // A slot must exist once the sweep has freed the slots of
             // the makers it filled or STP-cancelled.
@@ -1246,10 +1405,13 @@ impl Book {
                     max_orders: self.config.max_orders,
                 });
             }
+            let (vis, hid, _) = split_order_qty(order_type, plan.remaining);
+            let lvl = self.side_levels(side);
             // The resting aggregate must stay inside u64 (INV-MATH-1).
-            if self.levels.qty[price_idx as usize]
-                .checked_add(plan.remaining)
-                .is_none()
+            if lvl.qty[price_idx as usize].checked_add(vis).is_none()
+                || lvl.hidden_qty[price_idx as usize]
+                    .checked_add(hid)
+                    .is_none()
             {
                 return Err(BookError::ArithmeticOverflow {
                     what: "price level quantity",
@@ -1311,8 +1473,17 @@ impl Book {
             events.emit(ExecutionEvent::SelfTradePrevented { seq, order_id });
         } else {
             match order_type {
-                OrderType::Limit => {
-                    self.rest_order(order_id, participant, side, price_idx, remaining);
+                OrderType::Limit | OrderType::Iceberg { .. } => {
+                    let (vis, hid, peak) = split_order_qty(order_type, remaining);
+                    self.rest_order_with_reserve(
+                        order_id,
+                        participant,
+                        side,
+                        price_idx,
+                        vis,
+                        hid,
+                        peak,
+                    );
                     events.emit(ExecutionEvent::Accepted { seq, order_id });
                 }
                 OrderType::Ioc => {
@@ -1356,7 +1527,8 @@ impl Book {
             if !crosses(side, price_idx, maker_idx) {
                 break;
             }
-            let maker_slot = self.levels.head[maker_idx as usize];
+            let maker_side = side.opposite();
+            let maker_slot = self.side_levels(maker_side).head[maker_idx as usize];
             debug_assert!(maker_slot != NIL, "active level has no head");
             let ms = maker_slot as usize;
             if self.arena.participant[ms] == participant.0 {
@@ -1394,7 +1566,7 @@ impl Book {
             let trade_qty = remaining.min(self.arena.qty[ms]);
             let trade_price = self.price_of_idx(maker_idx);
             self.arena.qty[ms] -= trade_qty;
-            self.levels.qty[maker_idx as usize] -= trade_qty;
+            self.side_levels_mut(maker_side).qty[maker_idx as usize] -= trade_qty;
             remaining -= trade_qty;
             events.emit(ExecutionEvent::Trade {
                 seq,
@@ -1404,11 +1576,27 @@ impl Book {
                 qty: trade_qty,
             });
             if self.arena.qty[ms] == 0 {
-                self.detach(maker_slot);
-                events.emit(ExecutionEvent::Filled {
-                    seq,
-                    order_id: maker_id,
-                });
+                if self.arena.hidden_qty[ms] > 0 {
+                    let peak = self.arena.peak_qty[ms];
+                    let next_vis = self.arena.hidden_qty[ms].min(peak);
+                    let rem_hidden = self.arena.hidden_qty[ms] - next_vis;
+                    self.unlink_from_level(maker_slot);
+                    self.arena.qty[ms] = next_vis;
+                    self.arena.hidden_qty[ms] = rem_hidden;
+                    self.link_at_tail(maker_slot, maker_side);
+                    events.emit(ExecutionEvent::IcebergReplenished {
+                        seq,
+                        order_id: maker_id,
+                        visible_qty: next_vis,
+                        hidden_qty: rem_hidden,
+                    });
+                } else {
+                    self.detach(maker_slot);
+                    events.emit(ExecutionEvent::Filled {
+                        seq,
+                        order_id: maker_id,
+                    });
+                }
             }
         }
         (remaining, stp_stopped)
@@ -1450,7 +1638,7 @@ impl Book {
                 max_orders: self.config.max_orders,
             });
         }
-        if self.levels.qty[price_idx as usize]
+        if self.side_levels(side).qty[price_idx as usize]
             .checked_add(qty)
             .is_none()
         {
@@ -1459,7 +1647,7 @@ impl Book {
             });
         }
         let seq = self.take_seq()?;
-        self.rest_order(order_id, participant, side, price_idx, qty);
+        self.rest_order_with_reserve(order_id, participant, side, price_idx, qty, 0, 0);
         events.emit(ExecutionEvent::Accepted { seq, order_id });
         Ok(1)
     }
@@ -1482,51 +1670,167 @@ impl Book {
             remaining: qty,
             stp_stopped: false,
         };
+        let opp_side = side.opposite();
+        let opp_levels = self.side_levels(opp_side);
         let mut cursor = self.best_opposite_idx(side);
-        'levels: while plan.remaining > 0 {
+        while plan.remaining > 0 {
             let Some(idx) = cursor else { break };
             if !crosses(side, price_idx, idx) {
                 break;
             }
-            let mut slot = self.levels.head[idx as usize];
-            while slot != NIL {
-                let s = slot as usize;
-                if self.arena.participant[s] == participant.0 {
-                    match stp {
-                        StpPolicy::CancelIncoming => {
-                            plan.stp_stopped = true;
-                            break 'levels;
-                        }
-                        StpPolicy::CancelResting => {
-                            plan.events += 1;
-                            plan.freed_slots += 1;
-                        }
-                        StpPolicy::CancelBoth => {
-                            plan.events += 1;
-                            plan.freed_slots += 1;
-                            plan.stp_stopped = true;
-                            break 'levels;
-                        }
-                    }
-                } else {
-                    plan.events += 1; // Trade
-                    let maker_qty = self.arena.qty[s];
-                    if maker_qty <= plan.remaining {
-                        plan.remaining -= maker_qty;
-                        plan.events += 1; // Filled (maker)
-                        plan.freed_slots += 1;
-                    } else {
-                        plan.remaining = 0;
-                    }
-                }
-                if plan.remaining == 0 {
-                    break;
-                }
-                slot = self.arena.next[s];
+            self.plan_level_sweep(opp_levels, idx, participant, stp, &mut plan);
+            if plan.stp_stopped {
+                break;
             }
             cursor = self.next_opposite_idx(side, idx);
         }
         plan
+    }
+
+    fn plan_level_sweep(
+        &self,
+        opp_levels: &Levels,
+        idx: u32,
+        participant: ParticipantId,
+        stp: StpPolicy,
+        plan: &mut SweepPlan,
+    ) {
+        let mut has_survivors = false;
+        let mut slot = opp_levels.head[idx as usize];
+        while slot != NIL && plan.remaining > 0 {
+            let s = slot as usize;
+            if self.arena.participant[s] == participant.0 {
+                match stp {
+                    StpPolicy::CancelIncoming => {
+                        plan.stp_stopped = true;
+                        return;
+                    }
+                    StpPolicy::CancelResting => {
+                        plan.events += 1;
+                        plan.freed_slots += 1;
+                    }
+                    StpPolicy::CancelBoth => {
+                        plan.events += 1;
+                        plan.freed_slots += 1;
+                        plan.stp_stopped = true;
+                        return;
+                    }
+                }
+            } else {
+                plan.events += 1; // Trade
+                let vis = self.arena.qty[s];
+                if vis <= plan.remaining {
+                    plan.remaining -= vis;
+                    plan.events += 1; // IcebergReplenished or Filled
+                    if self.arena.hidden_qty[s] > 0 {
+                        has_survivors = true;
+                    } else {
+                        plan.freed_slots += 1;
+                    }
+                } else {
+                    plan.remaining = 0;
+                    return;
+                }
+            }
+            slot = self.arena.next[s];
+        }
+        if has_survivors && plan.remaining > 0 {
+            self.plan_iceberg_rounds(opp_levels, idx, participant, plan);
+        }
+    }
+
+    fn plan_iceberg_rounds(
+        &self,
+        opp_levels: &Levels,
+        idx: u32,
+        participant: ParticipantId,
+        plan: &mut SweepPlan,
+    ) {
+        let rem128 = u128::from(plan.remaining);
+        let max_rounds = rem128;
+        let mut lo = 0u128;
+        let mut hi = max_rounds;
+        while lo < hi {
+            let mid = lo + (hi - lo).div_ceil(2);
+            let sum = self.rounds_consumed(opp_levels, idx, participant, mid);
+            if sum <= rem128 {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        let full_rounds = lo;
+        if full_rounds > 0 {
+            let consumed = self.rounds_consumed(opp_levels, idx, participant, full_rounds);
+            plan.remaining -= u64::try_from(consumed).expect("consumed <= plan.remaining");
+            let mut slot = opp_levels.head[idx as usize];
+            while slot != NIL {
+                let s = slot as usize;
+                let hid = self.arena.hidden_qty[s];
+                if self.arena.participant[s] != participant.0 && hid > 0 {
+                    let peak = self.arena.peak_qty[s];
+                    let total_slices = u128::from(hid).div_ceil(u128::from(peak));
+                    let trades_done = full_rounds.min(total_slices);
+                    let exhausted = full_rounds >= total_slices;
+                    let trades_usize = usize::try_from(trades_done).unwrap_or(usize::MAX);
+                    plan.events += trades_usize * 2;
+                    if exhausted {
+                        plan.freed_slots += 1;
+                    }
+                }
+                slot = self.arena.next[s];
+            }
+        }
+        // Final partial round (round full_rounds + 1) if remaining > 0.
+        if plan.remaining > 0 {
+            let mut slot = opp_levels.head[idx as usize];
+            while slot != NIL && plan.remaining > 0 {
+                let s = slot as usize;
+                let hid = u128::from(self.arena.hidden_qty[s]);
+                if self.arena.participant[s] != participant.0 && hid > 0 {
+                    let peak = u128::from(self.arena.peak_qty[s]);
+                    let already = full_rounds.saturating_mul(peak);
+                    if already < hid {
+                        let left_after_prev = hid - already;
+                        let slice = left_after_prev.min(peak);
+                        let rem = u128::from(plan.remaining);
+                        plan.events += 1; // Trade
+                        if slice <= rem {
+                            plan.remaining -= u64::try_from(slice).unwrap_or(u64::MAX);
+                            plan.events += 1; // IcebergReplenished or Filled
+                            if left_after_prev <= slice {
+                                plan.freed_slots += 1;
+                            }
+                        } else {
+                            plan.remaining = 0;
+                            break;
+                        }
+                    }
+                }
+                slot = self.arena.next[s];
+            }
+        }
+    }
+
+    fn rounds_consumed(
+        &self,
+        opp_levels: &Levels,
+        idx: u32,
+        participant: ParticipantId,
+        rounds: u128,
+    ) -> u128 {
+        let mut total = 0u128;
+        let mut slot = opp_levels.head[idx as usize];
+        while slot != NIL {
+            let s = slot as usize;
+            let hid = u128::from(self.arena.hidden_qty[s]);
+            if self.arena.participant[s] != participant.0 && hid > 0 {
+                let cap = u128::from(self.arena.peak_qty[s]).saturating_mul(rounds);
+                total = total.saturating_add(hid.min(cap));
+            }
+            slot = self.arena.next[s];
+        }
+        total
     }
     /// Best level index on the side opposite to `side`.
     fn best_opposite_idx(&self, side: Side) -> Option<u32> {
@@ -1545,42 +1849,59 @@ impl Book {
         }
     }
 
-    /// Insert a resting remainder at the tail of its level, updating
-    /// arena, lookup, level aggregates, and the side bitmap.
-    fn rest_order(
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "internal helper populating all resting arena columns cleanly"
+    )]
+    fn rest_order_with_reserve(
         &mut self,
         order_id: OrderId,
         participant: ParticipantId,
         side: Side,
         price_idx: u32,
-        qty: u64,
+        vis: u64,
+        hidden: u64,
+        peak: u64,
     ) {
         let (slot, generation) = self.arena.alloc().expect("preflight proved a free slot");
         let s = slot as usize;
         self.arena.order_id[s] = order_id.0;
         self.arena.participant[s] = participant.0;
         self.arena.price_idx[s] = price_idx;
-        self.arena.qty[s] = qty;
+        self.arena.qty[s] = vis;
+        self.arena.hidden_qty[s] = hidden;
+        self.arena.peak_qty[s] = peak;
         self.arena.side[s] = side.as_u8();
+        if peak > 0 {
+            self.iceberg_count += 1;
+        }
         self.lookup
             .insert(order_id.0, slot, generation)
             .expect("preflight proved lookup capacity");
         self.link_at_tail(slot, side);
     }
 
-    /// Link a slot whose arena columns are already set at the tail of
-    /// its price level, updating level aggregates and the side bitmap.
-    /// Shared by `rest_order` (fresh allocations) and `amend_order`
-    /// (an order that lost its priority rejoins at the tail).
     fn link_at_tail(&mut self, slot: u32, side: Side) {
         let s = slot as usize;
         let idx = self.arena.price_idx[s];
         let i = idx as usize;
-        let tail = self.levels.tail[i];
+        let vis = self.arena.qty[s];
+        let hid = self.arena.hidden_qty[s];
+        let tail = {
+            let lvl = self.side_levels_mut(side);
+            let tail = lvl.tail[i];
+            if tail == NIL {
+                lvl.head[i] = slot;
+            }
+            lvl.tail[i] = slot;
+            lvl.qty[i] += vis;
+            lvl.hidden_qty[i] += hid;
+            lvl.count[i] += 1;
+            tail
+        };
         self.arena.prev[s] = tail;
         self.arena.next[s] = NIL;
         if tail == NIL {
-            self.levels.head[i] = slot;
             match side {
                 Side::Bid => self.bids.set(idx),
                 Side::Ask => self.asks.set(idx),
@@ -1588,36 +1909,37 @@ impl Book {
         } else {
             self.arena.next[tail as usize] = slot;
         }
-        self.levels.tail[i] = slot;
-        self.levels.qty[i] += self.arena.qty[s];
-        self.levels.count[i] += 1;
     }
 
-    /// Unlink a live order from its level list and aggregates without
-    /// releasing its slot or its lookup entry. The mirror of
-    /// `link_at_tail`; `detach` is this plus deregistration and
-    /// release. Used by amend, where the order keeps its identity and
-    /// its slot and only its position changes.
     fn unlink_from_level(&mut self, slot: u32) {
         let s = slot as usize;
         let idx = self.arena.price_idx[s];
         let i = idx as usize;
         let side = Side::from_u8(self.arena.side[s]);
+        let vis = self.arena.qty[s];
+        let hid = self.arena.hidden_qty[s];
         let prev = self.arena.prev[s];
         let next = self.arena.next[s];
-        if prev == NIL {
-            self.levels.head[i] = next;
-        } else {
+        if prev != NIL {
             self.arena.next[prev as usize] = next;
         }
-        if next == NIL {
-            self.levels.tail[i] = prev;
-        } else {
+        if next != NIL {
             self.arena.prev[next as usize] = prev;
         }
-        self.levels.qty[i] -= self.arena.qty[s];
-        self.levels.count[i] -= 1;
-        if self.levels.count[i] == 0 {
+        let empty = {
+            let lvl = self.side_levels_mut(side);
+            if prev == NIL {
+                lvl.head[i] = next;
+            }
+            if next == NIL {
+                lvl.tail[i] = prev;
+            }
+            lvl.qty[i] -= vis;
+            lvl.hidden_qty[i] -= hid;
+            lvl.count[i] -= 1;
+            lvl.count[i] == 0
+        };
+        if empty {
             match side {
                 Side::Bid => self.bids.clear(idx),
                 Side::Ask => self.asks.clear(idx),
@@ -1627,34 +1949,13 @@ impl Book {
         self.arena.next[s] = NIL;
     }
 
-    /// Detach a live order from its level list, level aggregates, the
-    /// side bitmap, and the lookup, and release its slot. Emits no
-    /// event; callers emit the lifecycle event that fits their path.
-    fn detach(&mut self, slot: u32) {
+    pub(crate) fn detach(&mut self, slot: u32) {
         let s = slot as usize;
-        let idx = self.arena.price_idx[s];
-        let i = idx as usize;
-        let side = Side::from_u8(self.arena.side[s]);
         let order_id = self.arena.order_id[s];
-        let prev = self.arena.prev[s];
-        let next = self.arena.next[s];
-        if prev == NIL {
-            self.levels.head[i] = next;
-        } else {
-            self.arena.next[prev as usize] = next;
-        }
-        if next == NIL {
-            self.levels.tail[i] = prev;
-        } else {
-            self.arena.prev[next as usize] = prev;
-        }
-        self.levels.qty[i] -= self.arena.qty[s];
-        self.levels.count[i] -= 1;
-        if self.levels.count[i] == 0 {
-            match side {
-                Side::Bid => self.bids.clear(idx),
-                Side::Ask => self.asks.clear(idx),
-            }
+        let is_iceberg = self.arena.peak_qty[s] > 0;
+        self.unlink_from_level(slot);
+        if is_iceberg {
+            self.iceberg_count -= 1;
         }
         let removed = self.lookup.remove(order_id);
         debug_assert_eq!(
@@ -1710,6 +2011,16 @@ const fn crosses(side: Side, taker_idx: u32, maker_idx: u32) -> bool {
     match side {
         Side::Bid => maker_idx <= taker_idx,
         Side::Ask => maker_idx >= taker_idx,
+    }
+}
+
+pub const fn split_order_qty(order_type: OrderType, qty: u64) -> (u64, u64, u64) {
+    match order_type {
+        OrderType::Iceberg { display_qty } => {
+            let vis = if qty < display_qty { qty } else { display_qty };
+            (vis, qty - vis, display_qty)
+        }
+        _ => (qty, 0, 0),
     }
 }
 
