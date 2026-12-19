@@ -7,7 +7,27 @@ names its benchmark, its workload, and the machine class it was measured
 on, and a figure is only ever compared against a later run of the same
 benchmark on the same machine class.
 
-## Verification pass of 2026-12-19 (v1.0.0)
+## Verification pass of 2026-12-19 (v1.0.0, second)
+
+Bench workflow run 50537480236 at commit d4367d86db9a.
+Criterion slope point estimates on the hosted runner.
+Per-element figures derive from the recorded throughput.
+
+| Benchmark | Time | Throughput |
+| --- | --- | --- |
+| add (12,000 live orders across 240 active levels) | 44.46 ns | 22.492 Melem/s |
+| cancel | 29.27 ns | 34.162 Melem/s |
+| best_bid_ask | 12.91 ns | 77.452 Melem/s |
+| amend | 43.18 ns | 23.158 Melem/s |
+| mass cancel by participant (800 orders) | 95.33 ns/order | 10.490 Melem/s |
+| sweep (60 levels, 600 makers) | 20.69 us | 28.994 Melem/s |
+| depth (100 levels) | 577.76 ns | 173.08 Melem/s |
+| wal append (one add frame) | 40.33 ns | 1.6626 GiB/s |
+| recovery (5,000 frames) | 710.61 us | 483.14 MiB/s |
+| recovery from reader (5,000 frames) | 431.04 us | 796.50 MiB/s |
+| snapshot encode and decode round trip | 2.68 ms | 337.58 MiB/s |
+
+### Verification pass of 2026-12-19 (v1.0.0)
 
 Bench dispatch run `50499071157` at `f2342c6d` (criterion job `155818182097`)
 on a GitHub-hosted `ubuntu-latest` runner, criterion 0.8.2 slope point

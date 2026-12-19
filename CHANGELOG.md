@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/PERFORMANCE.md records the programme 71
+  refresh (run 50537480236 at d4367d86): add
+  44.46 ns, wal append 1.6626 GiB/s, snapshot
+  round trip 2.68 ms (lane CJ1).
+
 - docs/ROADMAP.md closes programme 70: the
   deep mutation rotation is landed at
   d4367d86 (PR #220).
