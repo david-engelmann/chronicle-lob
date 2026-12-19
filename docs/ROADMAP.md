@@ -3136,3 +3136,10 @@ line reads 15 passed, 0 failed, the
 suite's size unchanged. The deep exercises
 on record now run from seed 70001 through
 70014, all clean. CI2 closes the programme.
+
+CI1 outcome: the exercise landed at d4367d86
+(PR #220), clean at seed 70014.
+
+Programme 70 is complete: CI1 landed at d4367d86
+(PR #220), and this closure record is CI2. The
+CI set held one lane and it is closed.
