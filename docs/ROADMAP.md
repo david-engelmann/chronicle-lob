@@ -2999,3 +2999,10 @@ v0.4.0 pass moves to the historical
 baselines in the same edit, and no verdict
 is claimed across passes. CE2 closes the
 programme.
+
+CE1 outcome: the refresh landed at e1f93e85
+(PR #212), the pass recorded.
+
+Programme 66 is complete: CE1 landed at e1f93e85
+(PR #212), and this closure record is CE2. The
+CE set held one lane and it is closed.
