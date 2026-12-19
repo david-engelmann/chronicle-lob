@@ -2971,3 +2971,31 @@ CD1 outcome: the exercise landed at d5a3a269
 Programme 65 is complete: CD1 landed at d5a3a269
 (PR #210), and this closure record is CD2. The
 CD set held one lane and it is closed.
+
+## Programme 66: the CE set (opened 2026-12-19)
+
+The PERFORMANCE refresh, the rotation's
+next element after the deep rotation.
+
+### Lane CE1: PERFORMANCE refresh
+
+The figures stand in PERFORMANCE.md as the
+verification pass of 2026-12-19 (v1.0.0),
+from bench dispatch run 50499071157 at
+f2342c6d (criterion job 155818182097),
+harvested from the job log: add 38.99 ns,
+cancel 27.55 ns, best_bid_ask 11.77 ns,
+amend 32.18 ns, mass cancel 81.14 ns per
+order (batch of 800), sweep 16.85 us,
+depth 389.08 ns, wal_append 43.55 ns per
+frame (1.5397 GiB/s), recovery 749.43 us
+(458.11 MiB/s), recovery from reader
+408.17 us (841.14 MiB/s), and the snapshot
+round trip 1.87 ms (483.43 MiB/s). The
+bench suite now carries 20 benches, the
+depth variants, the btreemap comparisons,
+and the batched append among them. The
+v0.4.0 pass moves to the historical
+baselines in the same edit, and no verdict
+is claimed across passes. CE2 closes the
+programme.

@@ -7,7 +7,38 @@ names its benchmark, its workload, and the machine class it was measured
 on, and a figure is only ever compared against a later run of the same
 benchmark on the same machine class.
 
-## Verification pass of 2026-12-09 (v0.4.0)
+## Verification pass of 2026-12-19 (v1.0.0)
+
+Bench dispatch run `50499071157` at `f2342c6d` (criterion job `155818182097`)
+on a GitHub-hosted `ubuntu-latest` runner, criterion 0.8.2 slope point
+estimates, per-element values derived from throughput where the bench
+measures a batch (12,000 live orders across 240 active levels):
+
+| Benchmark | Time | Throughput |
+| --- | --- | --- |
+| add (resting) | 38.99 ns | 25.645 Melem/s |
+| cancel | 27.55 ns | 36.304 Melem/s |
+| best_bid_ask | 11.77 ns | 84.968 Melem/s |
+| amend (resting) | 32.18 ns | 31.080 Melem/s |
+| mass cancel (800 orders) | 81.14 ns/order (64.91 us/call, batch of 800) | 12.325 Melem/s |
+| sweep (60 levels, 600 makers) | 16.85 us | 35.617 Melem/s |
+| depth (100 levels) | 389.08 ns | 257.02 Melem/s |
+| wal_append (one frame) | 43.55 ns/frame | 1.5397 GiB/s |
+| recovery (5,000 frames) | 749.43 us | 458.11 MiB/s |
+| recovery from reader (5,000 frames) | 408.17 us | 841.14 MiB/s |
+| snapshot round trip (12,000 orders) | 1.87 ms | 483.43 MiB/s |
+
+## Refreshing the baseline
+
+Dispatch the benchmarks workflow (`.github/workflows/bench.yml`) against
+the `main` head to be measured, then add a new dated section above with
+the run id, commit, and the same table.
+
+---
+
+## Historical baselines (reverse chronological)
+
+### Verification pass of 2026-12-09 (v0.4.0)
 
 Bench dispatch run `48361920871` at `7fe82857` (criterion job `148510495944`)
 on a GitHub-hosted `ubuntu-latest` runner, criterion 0.8.2 slope point
@@ -27,16 +58,6 @@ measures a batch (12,000 live orders across 240 active levels):
 | recovery (5,000 frames) | 402.23 us | 853.55 MiB/s |
 | recovery from reader (5,000 frames) | 421.29 us | 814.94 MiB/s |
 | snapshot round trip (12,000 orders) | 1.84 ms | 489.77 MiB/s |
-
-## Refreshing the baseline
-
-Dispatch the benchmarks workflow (`.github/workflows/bench.yml`) against
-the `main` head to be measured, then add a new dated section above with
-the run id, commit, and the same table.
-
----
-
-## Historical baselines (reverse chronological)
 
 ### Verification pass of 2026-12-02
 
