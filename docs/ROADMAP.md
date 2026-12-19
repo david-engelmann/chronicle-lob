@@ -3143,3 +3143,32 @@ CI1 outcome: the exercise landed at d4367d86
 Programme 70 is complete: CI1 landed at d4367d86
 (PR #220), and this closure record is CI2. The
 CI set held one lane and it is closed.
+
+## Programme 71: the CJ set (opened 2026-12-19)
+
+The PERFORMANCE refresh, the second pass
+of the day on the 1.0 tree.
+
+### Lane CJ1: PERFORMANCE refresh
+
+Bench workflow run 50537480236 at d4367d86
+completed success (criterion job
+155937540530), and its figures are recorded
+in docs/PERFORMANCE.md as the verification
+pass of 2026-12-19 (v1.0.0, second), with
+the morning's pass demoted to the historical
+baselines in the same edit. Slope point
+estimates: add 44.46 ns, cancel 29.27 ns,
+best bid and ask 12.91 ns, amend 43.18 ns,
+mass cancel 95.33 ns per order across the
+batch of 800, sweep 20.69 us, depth
+577.76 ns, wal append 40.33 ns per frame
+at 1.6626 GiB/s, recovery 710.61 us at
+483.14 MiB/s, recovery from reader
+431.04 us at 796.50 MiB/s, and the snapshot
+round trip 2.68 ms at 337.58 MiB/s. The
+recovery ordering (the reader path faster
+than the buffered path) matches the
+morning's pass; the standing caveat holds
+and no verdict is claimed across passes.
+CJ2 closes the programme.
