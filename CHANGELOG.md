@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 63: the
+  v1.0.0 stranger proof is landed, clean,
+  at 8fac594d (PR #206).
+
 - docs/ROADMAP.md opens programme 63 and records
   the v1.0.0 stranger proof: the published
   form is clean on every channel (lane CB1).
