@@ -2964,3 +2964,10 @@ at 100000, and the closing line reads
 15 passed, 0 failed. The suite still
 carries 15 tests, its size unchanged since
 the launch era. CD2 closes the programme.
+
+CD1 outcome: the exercise landed at d5a3a269
+(PR #210), the rotation clean.
+
+Programme 65 is complete: CD1 landed at d5a3a269
+(PR #210), and this closure record is CD2. The
+CD set held one lane and it is closed.
