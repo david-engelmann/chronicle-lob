@@ -2946,3 +2946,21 @@ CC1 outcome: the audit landed at 7121d52a
 Programme 64 is complete: CC1 landed at 7121d52a
 (PR #208), and this closure record is CC2. The
 CC set held one lane and it is closed.
+
+## Programme 65: the CD set (opened 2026-12-19)
+
+The deep mutation rotation, the stalest
+element left in the rotation after the
+stranger proof and the links audit.
+
+### Lane CD1: deep mutation rotation
+
+Verdict: the exercise is clean. Dispatch
+run 50487826784 at 4f2f85cf (run_number 13)
+completed success, verified from the job
+log (job 155783680348): the seed in force
+was 70013, CHRONICLE_MUTATION_CASES stood
+at 100000, and the closing line reads
+15 passed, 0 failed. The suite still
+carries 15 tests, its size unchanged since
+the launch era. CD2 closes the programme.
