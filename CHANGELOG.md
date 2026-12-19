@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 71: the
+  PERFORMANCE refresh is landed at db5c6f9b
+  (PR #222).
+
 - docs/PERFORMANCE.md records the programme 71
   refresh (run 50537480236 at d4367d86): add
   44.46 ns, wal append 1.6626 GiB/s, snapshot
