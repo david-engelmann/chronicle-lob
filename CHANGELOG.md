@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 64 and records
+  the links audit against the current tree:
+  29 files, 68 relative references, zero
+  broken (lane CC1).
+
 - docs/ROADMAP.md closes programme 63: the
   v1.0.0 stranger proof is landed, clean,
   at 8fac594d (PR #206).

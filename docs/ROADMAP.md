@@ -2915,3 +2915,27 @@ CB1 outcome: the proof landed at 8fac594d
 Programme 63 is complete: CB1 landed at 8fac594d
 (PR #206), and this closure record is CB2. The
 CB set held one lane and it is closed.
+
+## Programme 64: the CC set (opened 2026-12-19)
+
+The rotation continues against the current
+tree. The links audit is its stalest element,
+last run in programme 58 against the
+pre-1.0 tree.
+
+### Lane CC1: links audit
+
+Verdict: clean. The audit ran at 7fdc0ed6 on
+the staged-tree method, with the staging
+rule read from book/sync-docs.sh itself
+(the six published pages staged into
+book/src/docs): 29 markdown files, 127
+references in total, 68 of them relative,
+13 resolving only through the staging
+step, and zero broken. The tree has grown
+since programme 58 (27 files then; the
+book now lives at book/ and DESIGN-NOTES
+has joined the published pages), so the
+counts differ while the zero-broken
+verdict is the comparable line. CC2 closes
+the programme.
