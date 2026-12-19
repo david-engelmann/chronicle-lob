@@ -3079,3 +3079,36 @@ CG1 outcome: the audit landed at 85fe1893
 Programme 68 is complete: CG1 landed at 85fe1893
 (PR #216), and this closure record is CG2. The
 CG set held one lane and it is closed.
+
+## Programme 69: the CH set (opened 2026-12-19)
+
+The full README re-audit, against the
+1.0 surface for the first time.
+
+### Lane CH1: full README re-audit
+
+Verdict: the README is faithful in full,
+no repairs required. Evidence, read
+directly from the file at 02cb6959: the
+Python block matches the shipped 1.0.0
+SDK exactly (WalBuilder.add with the bid
+and ask vocabulary, BookSpec by its five
+fields, verify by config, the native
+engine behind HAS_NATIVE, and the Arrow
+replay by its keyword shape); the shell
+quickstart respects the either-or rule
+throughout (grid flags without a snapshot
+on the snapshot command, a snapshot
+without grid flags on verify, replay, and
+checkpoint) and names the current
+subcommands with their json, latency, and
+at-seq flags; the first-run prose matches
+the wal_recovery example's pinned flow;
+and examples/README.md carries both
+pinned outputs verbatim, with the
+l3_market_replay example added in the
+0.4 era standing beside them. An earlier
+scan pass in this audit missed the python
+fences and reported false gaps; the
+direct read is the audit-grade evidence
+and it is clean. CH2 closes the programme.
