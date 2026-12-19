@@ -3046,3 +3046,29 @@ CF1 outcome: the audit landed at 5e4c80be
 Programme 67 is complete: CF1 landed at 5e4c80be
 (PR #214), and this closure record is CF2. The
 CF set held one lane and it is closed.
+
+## Programme 68: the CG set (opened 2026-12-19)
+
+The SDK surface-parity re-audit, against
+the shipped 1.0.0 for the first time.
+
+### Lane CG1: SDK surface-parity re-audit
+
+Verdict: parity holds at 1.0.0, and the
+command surface is now complete in both
+directions. Fresh introspection of the
+shipped SDK: every one of the CLI's ten
+subcommands has an SDK wrapper with its
+full argument surface (bench carries the
+latency flag; depth carries at_seq and
+levels; repair, diff, and inspect stand
+beside the original six). WalBuilder
+carries the 1.0 surface (add, amend,
+cancel, cancel_by_participant, and the
+opening-auction pair enter_opening_auction
+and uncross_opening_auction), and BookSpec
+stands unchanged at its five fields. The
+SDK-only surface remains the builder, the
+decoders, scan_wal, crc32c, and the native
+PyBook engine with its Arrow step, as
+designed. CG2 closes the programme.
