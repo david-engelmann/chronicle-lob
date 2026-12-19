@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 69: the
+  README re-audit is landed at c091f885
+  (PR #218).
+
 - docs/ROADMAP.md opens programme 69 and records
   the full README re-audit against the 1.0
   surface: the README is faithful in full
