@@ -2908,3 +2908,10 @@ chronicle-py ships inside the PyPI wheel
 and is not itself on crates.io, and no
 repo surface claims otherwise. CB2 closes
 the programme.
+
+CB1 outcome: the proof landed at 8fac594d
+(PR #206), the published form clean.
+
+Programme 63 is complete: CB1 landed at 8fac594d
+(PR #206), and this closure record is CB2. The
+CB set held one lane and it is closed.
