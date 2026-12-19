@@ -2939,3 +2939,10 @@ has joined the published pages), so the
 counts differ while the zero-broken
 verdict is the comparable line. CC2 closes
 the programme.
+
+CC1 outcome: the audit landed at 7121d52a
+(PR #208), the tree clean.
+
+Programme 64 is complete: CC1 landed at 7121d52a
+(PR #208), and this closure record is CC2. The
+CC set held one lane and it is closed.
