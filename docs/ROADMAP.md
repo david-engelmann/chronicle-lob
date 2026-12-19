@@ -3179,3 +3179,27 @@ CJ1 outcome: the refresh landed at db5c6f9b
 Programme 71 is complete: CJ1 landed at db5c6f9b
 (PR #222), and this closure record is CJ2. The
 CJ set held one lane and it is closed.
+
+## Programme 72: the CK set (opened 2026-12-19)
+
+The INVARIANTS re-audit, on programme 67's
+method against the current tree.
+
+### Lane CK1: INVARIANTS re-audit
+
+Verdict: the matrix is sound, no repairs
+required, and unchanged since programme 67.
+The audit ran at db5c6f9b: 56 INV rows, all
+unique; 92 candidate names extracted from
+the rows; the unresolved set is the same
+eight names under the same classification.
+Five are prohibited constructs absent from
+the sources altogether (HashSet,
+DefaultHasher, RandomState, SystemTime,
+thread_rng); two resolve only outside the
+deterministic core, HashMap in the
+comparison bench alone and Instant in the
+CLI's timing and the rare-action bench;
+and three are path and word fragments
+(crates, cargo, rare_action). CK2 closes
+the programme.
