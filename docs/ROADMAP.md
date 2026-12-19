@@ -3112,3 +3112,10 @@ scan pass in this audit missed the python
 fences and reported false gaps; the
 direct read is the audit-grade evidence
 and it is clean. CH2 closes the programme.
+
+CH1 outcome: the audit landed at c091f885
+(PR #218), the README faithful in full.
+
+Programme 69 is complete: CH1 landed at c091f885
+(PR #218), and this closure record is CH2. The
+CH set held one lane and it is closed.
