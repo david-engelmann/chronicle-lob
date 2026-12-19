@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 63 and records
+  the v1.0.0 stranger proof: the published
+  form is clean on every channel (lane CB1).
+
 - docs/ROADMAP.md closes programme 62: the
   INVARIANTS re-audit is landed, the matrix
   sound, at c087685b (PR #190).

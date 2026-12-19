@@ -2871,3 +2871,40 @@ CA set held one lane and it is closed. The
 closure follows the v1.0.0 landing; the
 programme record stands as the audit-era
 record through this set.
+
+## Programme 63: the CB set (opened 2026-12-19)
+
+The post-1.0 perfection programme, opening
+with the v1.0.0 stranger proof.
+
+### Lane CB1: stranger-prove the published v1.0.0
+
+Verdict: the published form is clean, no
+disagreements found. Evidence, all firsthand:
+crates.io stands at 1.0.0 for all three
+crates and docs.rs serves each at 1.0.0;
+PyPI stands at 1.0.0 with the native engine
+live in the wheel (HAS_NATIVE, PyBook
+present, the full SDK surface including
+the repair, depth, diff, and inspect
+wrappers and the Arrow replay). The
+v1.0.0 release tarball's digest matches
+SHA256SUMS, and the binary runs its full
+documented surface of ten subcommands. The
+SDK-written log verifies and replays
+identically in the release binary, the
+event streams matching exactly, and
+crc32c of the standard check string matches
+0xe3069283. A genuinely torn final frame
+is discarded as documented (discarded=19,
+verdict ok), while trailing bytes that are
+no frame prefix are convicted as corrupt
+and repair declines them on the same terms.
+The docs' bid and ask vocabulary matches
+the SDK exactly, and verify-published
+stands pinned at 1.0.0 in both literals.
+One observation, not a disagreement:
+chronicle-py ships inside the PyPI wheel
+and is not itself on crates.io, and no
+repo surface claims otherwise. CB2 closes
+the programme.
