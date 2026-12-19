@@ -3119,3 +3119,20 @@ CH1 outcome: the audit landed at c091f885
 Programme 69 is complete: CH1 landed at c091f885
 (PR #218), and this closure record is CH2. The
 CH set held one lane and it is closed.
+
+## Programme 70: the CI set (opened 2026-12-19)
+
+The deep mutation rotation, on the 1.0 tree.
+
+### Lane CI1: deep mutation rotation
+
+Verdict: the exercise is clean. The
+mutation-deep workflow was dispatched at
+c091f885 and run 50533136702 completed
+success; its job log shows the seed in
+force as 70014 (run number 14 plus 70000)
+at 100,000 cases, and the suite's closing
+line reads 15 passed, 0 failed, the
+suite's size unchanged. The deep exercises
+on record now run from seed 70001 through
+70014, all clean. CI2 closes the programme.
