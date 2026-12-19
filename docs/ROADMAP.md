@@ -2860,3 +2860,14 @@ thread_rng), whose absence from the sources
 is the determinism invariant holding, plus
 the two path fragments (crates, src). CA2
 closes the programme.
+
+CA1 outcome: the audit landed at c087685b
+(PR #190, merged by the v0.3.5 release
+drive), the matrix sound.
+
+Programme 62 is complete: CA1 landed at c087685b
+(PR #190), and this closure record is CA2. The
+CA set held one lane and it is closed. The
+closure follows the v1.0.0 landing; the
+programme record stands as the audit-era
+record through this set.

@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 62: the
+  INVARIANTS re-audit is landed, the matrix
+  sound, at c087685b (PR #190).
+
 ## [1.0.0] - 2026-12-15
 
 ### Added
