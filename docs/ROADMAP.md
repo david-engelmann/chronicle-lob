@@ -3172,3 +3172,10 @@ than the buffered path) matches the
 morning's pass; the standing caveat holds
 and no verdict is claimed across passes.
 CJ2 closes the programme.
+
+CJ1 outcome: the refresh landed at db5c6f9b
+(PR #222), the second pass of the day.
+
+Programme 71 is complete: CJ1 landed at db5c6f9b
+(PR #222), and this closure record is CJ2. The
+CJ set held one lane and it is closed.
