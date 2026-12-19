@@ -3072,3 +3072,10 @@ SDK-only surface remains the builder, the
 decoders, scan_wal, crc32c, and the native
 PyBook engine with its Arrow step, as
 designed. CG2 closes the programme.
+
+CG1 outcome: the audit landed at 85fe1893
+(PR #216), parity holding.
+
+Programme 68 is complete: CG1 landed at 85fe1893
+(PR #216), and this closure record is CG2. The
+CG set held one lane and it is closed.
