@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 69 and records
+  the full README re-audit against the 1.0
+  surface: the README is faithful in full
+  (lane CH1).
+
 - docs/ROADMAP.md closes programme 68: the
   SDK parity re-audit is landed at 85fe1893
   (PR #216).
