@@ -3039,3 +3039,10 @@ earlier passes for exactly those reasons,
 and the difference is the 1.0 surface
 accounted for, not a gap. CF2 closes the
 programme.
+
+CF1 outcome: the audit landed at 5e4c80be
+(PR #214), the matrix sound.
+
+Programme 67 is complete: CF1 landed at 5e4c80be
+(PR #214), and this closure record is CF2. The
+CF set held one lane and it is closed.
