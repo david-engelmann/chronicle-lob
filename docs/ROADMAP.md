@@ -3006,3 +3006,36 @@ CE1 outcome: the refresh landed at e1f93e85
 Programme 66 is complete: CE1 landed at e1f93e85
 (PR #212), and this closure record is CE2. The
 CE set held one lane and it is closed.
+
+## Programme 67: the CF set (opened 2026-12-19)
+
+The INVARIANTS re-audit, against the
+current tree for the first time since
+the 1.0 surface landed.
+
+### Lane CF1: INVARIANTS re-audit
+
+Verdict: the matrix is sound, no repairs
+required. The audit ran at e8e5cbf0 on the
+established method: 56 INV rows, all
+unique (the matrix has grown from 53 in
+the 1.0 era), 92 candidate names extracted
+from the rows, and the unresolved set is
+eight names, classified as follows. Five
+prohibited constructs are absent from the
+sources altogether (HashSet, DefaultHasher,
+RandomState, SystemTime, thread_rng). Two
+constructs resolve only outside the
+deterministic core, where the prohibition
+does not bind: HashMap appears only in
+the btreemap comparison bench, and Instant
+only in the CLI library's timing and the
+rare_action bench; neither appears in
+chronicle-core or chronicle-wal production
+sources. The remaining three are path and
+word fragments (crates, cargo, rare_action).
+The set differs from the nine of the
+earlier passes for exactly those reasons,
+and the difference is the 1.0 surface
+accounted for, not a gap. CF2 closes the
+programme.
