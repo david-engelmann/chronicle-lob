@@ -3264,3 +3264,30 @@ CM1 outcome: the exercise landed at f2d248c8
 Programme 74 is complete: CM1 landed at f2d248c8
 (PR #228), and this closure record is CM2. The
 CM set held one lane and it is closed.
+
+## Programme 75: the CN set (opened 2026-12-19)
+
+The PERFORMANCE refresh, the third pass
+of the day on the 1.0 tree.
+
+### Lane CN1: PERFORMANCE refresh
+
+The bench workflow was dispatched at
+01ec0600 and run 50568781149 completed
+success; its figures were harvested from
+the criterion job log. Headline figures:
+add 35.57 ns, cancel 23.13 ns, best
+bid/ask 9.75 ns, amend 26.72 ns, mass
+cancel 65.21 ns per order across a batch
+of 800, sweep 14.92 us, depth 433.43 ns,
+wal append 30.33 ns per frame at 2.2110
+GiB/s, recovery 520.76 us at 659.28 MiB/s,
+recovery from reader 307.76 us, snapshot
+round trip 2.02 ms. The full table stands
+in docs/PERFORMANCE.md as the verification
+pass of 2026-12-19 (v1.0.0, third); the
+programme 71 pass moved under historical
+baselines in the same edit. No verdict is
+claimed across passes: the runner is shared
+infrastructure and its figures move between
+runs. CN2 closes the programme.
