@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 77 and records
+  the SDK surface-parity re-audit: parity holds
+  at 1.0.0, unchanged since programme 68
+  (lane CP1).
+
 - docs/ROADMAP.md closes programme 76: the
   INVARIANTS re-audit is landed at 2dc80865
   (PR #232).
