@@ -3298,3 +3298,28 @@ CN1 outcome: the refresh landed at c2a98cc1
 Programme 75 is complete: CN1 landed at c2a98cc1
 (PR #230), and this closure record is CN2. The
 CN set held one lane and it is closed.
+
+## Programme 76: the CO set (opened 2026-12-19)
+
+The INVARIANTS re-audit, the third of the
+day on the 1.0 tree.
+
+### Lane CO1: INVARIANTS re-audit
+
+Verdict: the matrix is sound, no repairs
+required, unchanged since programme 72.
+The audit ran at d7878441 on programme
+67's method: 56 INV rows, all unique; of
+the candidate names the matrix cites, the
+unresolved set is ten names, classified
+as five prohibited constructs absent from
+the sources altogether (DefaultHasher,
+HashSet, RandomState, SystemTime,
+thread_rng) and five path fragments naming
+the determinism gate's scopes and excluded
+files (the two src roots, the rare_action
+bench path, rare_action, reference_book.rs),
+none of them an identifier that should
+resolve. HashMap and Instant resolve, as
+before, only outside the deterministic
+core. CO2 closes the programme.
