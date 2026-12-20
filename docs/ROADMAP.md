@@ -3539,3 +3539,10 @@ line reads 15 passed, 0 failed, the
 suite's size unchanged. The deep exercises
 on record now run from seed 70001 through
 70017, all clean. CV2 closes the programme.
+
+CV1 outcome: the exercise landed at d29102bf
+(PR #246), clean at seed 70017.
+
+Programme 83 is complete: CV1 landed at d29102bf
+(PR #246), and this closure record is CV2. The
+CV set held one lane and it is closed.
