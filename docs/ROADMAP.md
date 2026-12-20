@@ -3323,3 +3323,10 @@ none of them an identifier that should
 resolve. HashMap and Instant resolve, as
 before, only outside the deterministic
 core. CO2 closes the programme.
+
+CO1 outcome: the audit landed at 2dc80865
+(PR #232), sound.
+
+Programme 76 is complete: CO1 landed at 2dc80865
+(PR #232), and this closure record is CO2. The
+CO set held one lane and it is closed.
