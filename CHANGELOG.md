@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 82 and records
+  the links audit: 127 references, 68 relative,
+  13 staged-only, zero broken (lane CU1).
+
 - docs/ROADMAP.md closes programme 81: the
   INVARIANTS re-audit is landed at 3cf1472c
   (PR #242).

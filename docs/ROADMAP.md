@@ -3489,3 +3489,29 @@ CT1 outcome: the re-audit landed at 3cf1472c
 Programme 81 is complete: CT1 landed at 3cf1472c
 (PR #242), and this closure record is CT2. The
 CT set held one lane and it is closed.
+
+## Programme 82: the CU set (opened 2026-12-20)
+
+The links audit.
+
+### Lane CU1: links audit
+
+Verdict: clean. The audit ran at 1f6a6770
+on the staged-tree method, the staging rule
+read from book/sync-docs.sh itself: the
+script stages six published pages
+(DESIGN-NOTES, ARCHITECTURE, INVARIANTS,
+PERFORMANCE, FAQ, COMPARISON) into
+book/src/docs/ plus the docs media assets.
+Across the tree's 29 markdown files the
+audit counted 127 references in total, 68
+of them relative, 13 of the relative
+references resolving only through that
+staging, and zero broken, the relative and
+staged totals matching programme 64 exactly
+and the total matching it as well. The
+external references point at github.com
+(40), crates.io (5), docs.rs (5),
+contributor-covenant.org (4),
+david-engelmann.github.io (3) and pypi.org
+(2). CU2 closes the programme.
