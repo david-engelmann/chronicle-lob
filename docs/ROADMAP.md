@@ -3362,3 +3362,25 @@ CP1 outcome: the re-audit landed at 4d7a4b4c
 Programme 77 is complete: CP1 landed at 4d7a4b4c
 (PR #234), and this closure record is CP2. The
 CP set held one lane and it is closed.
+
+## Programme 78: the CQ set (opened 2026-12-20)
+
+The full README re-audit.
+
+### Lane CQ1: full README re-audit
+
+Verdict: the README is faithful in full
+against the 1.0 surface, no repairs
+required, unchanged since programme 69.
+The README at 582685c0 is byte-identical
+to the copy programme 69 audited line by
+line (667 lines), and its key surface
+lines verify directly against the current
+SDK and CLI: the Python block's
+builder.add with side bid and ask,
+config on verify, HAS_NATIVE and
+replay_cwal_to_arrow by their real shapes;
+the shell quickstart naming all ten
+subcommands with --json, --latency, and
+--at-seq, respecting the either-or rule
+throughout. CQ2 closes the programme.
