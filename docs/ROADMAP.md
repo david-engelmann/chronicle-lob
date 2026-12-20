@@ -3384,3 +3384,10 @@ the shell quickstart naming all ten
 subcommands with --json, --latency, and
 --at-seq, respecting the either-or rule
 throughout. CQ2 closes the programme.
+
+CQ1 outcome: the re-audit landed at 436683fe
+(PR #236), faithful in full.
+
+Programme 78 is complete: CQ1 landed at 436683fe
+(PR #236), and this closure record is CQ2. The
+CQ set held one lane and it is closed.
