@@ -3581,3 +3581,33 @@ fifth) in docs/PERFORMANCE.md.
 Programme 84 is complete: CW1 landed at 9a13d65b
 (PR #248), and this closure record is CW2. The
 CW set held one lane and it is closed.
+
+## Programme 85: the CX set (opened 2026-12-20)
+
+The INVARIANTS re-audit.
+
+### Lane CX1: INVARIANTS re-audit
+
+Verdict: the matrix is sound, no repairs
+required, unchanged since programme 81.
+The audit ran at fb9570da on programme 81's
+method: the identifier extraction from
+docs/INVARIANTS.md carries 57 unique
+invariant ids, and 90 candidate names were
+extracted from its backticked spans. Every
+name either resolves in the sources or
+falls in the known classes. Judged against
+the deterministic sources, the names that
+do not resolve there are the five
+prohibited constructs (DefaultHasher,
+HashSet, RandomState, SystemTime,
+thread_rng), named only in the determinism
+gate's own list and in docs and never as
+constructs in the sources; HashMap and
+Instant, which resolve only outside the
+deterministic core (HashMap in
+bench_vs_btreemap.rs, Instant in the CLI
+library and the rare_action bench); test
+and bench names that live outside src; and
+path and word fragments. No repairs are
+required. CX2 closes the programme.
