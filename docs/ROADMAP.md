@@ -3257,3 +3257,10 @@ line reads 15 passed, 0 failed, the
 suite's size unchanged. The deep exercises
 on record now run from seed 70001 through
 70015, all clean. CM2 closes the programme.
+
+CM1 outcome: the exercise landed at f2d248c8
+(PR #228), clean at seed 70015.
+
+Programme 74 is complete: CM1 landed at f2d248c8
+(PR #228), and this closure record is CM2. The
+CM set held one lane and it is closed.
