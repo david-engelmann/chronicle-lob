@@ -3441,3 +3441,11 @@ baselines in the same edit. No verdict is
 claimed across passes: the runner is shared
 infrastructure and its figures move between
 runs. CS2 closes the programme.
+
+CS1 outcome: the refresh landed at 95f4b1bd
+(PR #240), the verification pass of 2026-12-20
+(v1.0.0, fourth).
+
+Programme 80 is complete: CS1 landed at 95f4b1bd
+(PR #240), and this closure record is CS2. The
+CS set held one lane and it is closed.
