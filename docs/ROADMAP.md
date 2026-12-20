@@ -3482,3 +3482,10 @@ bench and Instant only in the CLI library
 and the rare_action bench, both outside
 the deterministic core. CT2 closes the
 programme.
+
+CT1 outcome: the re-audit landed at 3cf1472c
+(PR #242), the matrix sound.
+
+Programme 81 is complete: CT1 landed at 3cf1472c
+(PR #242), and this closure record is CT2. The
+CT set held one lane and it is closed.
