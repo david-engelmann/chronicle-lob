@@ -3618,3 +3618,31 @@ CX1 outcome: the re-audit landed at 804c39cc
 Programme 85 is complete: CX1 landed at 804c39cc
 (PR #250), and this closure record is CX2. The
 CX set held one lane and it is closed.
+
+## Programme 86: the CY set (opened 2026-12-20)
+
+The SDK surface-parity re-audit.
+
+### Lane CY1: SDK surface-parity re-audit
+
+Verdict: parity holds at 1.0.0, unchanged
+since programme 77. Fresh introspection of
+the installed SDK shows version 1.0.0 with
+HAS_NATIVE true; every one of the CLI's ten
+subcommands carries an SDK wrapper with its
+full argument surface (bench, replay,
+verify, snapshot, checkpoint, completions,
+repair, depth, diff, inspect), plus
+scan_wal and replay_cwal_to_arrow.
+WalBuilder's methods are exactly add,
+amend, cancel, cancel_by_participant,
+enter_opening_auction,
+uncross_opening_auction, next_seq,
+to_bytes, and write; BookSpec's fields are
+unchanged (max_orders, grid_len, tick_size,
+grid_start_tick, default_stp); PyBook's
+fourteen methods are unchanged, add_order
+and step_arrow among them. The SDK-only
+surface remains the builder, the decoders,
+scan_wal, crc32c, and the native PyBook, as
+designed. CY2 closes the programme.
