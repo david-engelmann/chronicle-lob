@@ -3391,3 +3391,20 @@ CQ1 outcome: the re-audit landed at 436683fe
 Programme 78 is complete: CQ1 landed at 436683fe
 (PR #236), and this closure record is CQ2. The
 CQ set held one lane and it is closed.
+
+## Programme 79: the CR set (opened 2026-12-20)
+
+The deep mutation rotation.
+
+### Lane CR1: deep mutation rotation
+
+Verdict: the exercise is clean. The
+mutation-deep workflow was dispatched at
+455ecda1 and run 50590371703 completed
+success; its job log shows the seed in
+force as 70016 (run number 16 plus 70000)
+at 100,000 cases, and the suite's closing
+line reads 15 passed, 0 failed, the
+suite's size unchanged. The deep exercises
+on record now run from seed 70001 through
+70016, all clean. CR2 closes the programme.
