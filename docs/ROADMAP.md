@@ -3572,3 +3572,12 @@ baselines in the same edit. No verdict is
 claimed across passes: the runner is shared
 infrastructure and its figures move between
 runs. CW2 closes the programme.
+
+CW1 outcome: the refresh landed at 9a13d65b
+(PR #248), the figures standing as the
+verification pass of 2026-12-20 (v1.0.0,
+fifth) in docs/PERFORMANCE.md.
+
+Programme 84 is complete: CW1 landed at 9a13d65b
+(PR #248), and this closure record is CW2. The
+CW set held one lane and it is closed.
