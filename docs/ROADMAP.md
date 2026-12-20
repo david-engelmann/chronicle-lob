@@ -3522,3 +3522,20 @@ CU1 outcome: the audit landed at c8b568c0
 Programme 82 is complete: CU1 landed at c8b568c0
 (PR #244), and this closure record is CU2. The
 CU set held one lane and it is closed.
+
+## Programme 83: the CV set (opened 2026-12-20)
+
+The deep mutation rotation.
+
+### Lane CV1: deep mutation rotation
+
+Verdict: the exercise is clean. The
+mutation-deep workflow was dispatched at
+74de138d and run 50630318084 completed
+success; its job log shows the seed in
+force as 70017 (run number 17 plus 70000)
+at 100,000 cases, and the suite's closing
+line reads 15 passed, 0 failed, the
+suite's size unchanged. The deep exercises
+on record now run from seed 70001 through
+70017, all clean. CV2 closes the programme.
