@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/PERFORMANCE.md records the verification
+  pass of 2026-12-20 (v1.0.0, fourth), from bench
+  run 50599356412 at f0f4aef4; docs/ROADMAP.md
+  opens programme 80 (lane CS1).
+
 - docs/ROADMAP.md closes programme 79: the
   deep mutation rotation is landed at
   5b546ad4 (PR #238).
