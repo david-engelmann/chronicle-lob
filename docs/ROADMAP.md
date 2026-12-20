@@ -3203,3 +3203,10 @@ CLI's timing and the rare-action bench;
 and three are path and word fragments
 (crates, cargo, rare_action). CK2 closes
 the programme.
+
+CK1 outcome: the audit landed at 7797839d
+(PR #224), the matrix sound.
+
+Programme 72 is complete: CK1 landed at 7797839d
+(PR #224), and this closure record is CK2. The
+CK set held one lane and it is closed.
