@@ -3449,3 +3449,36 @@ CS1 outcome: the refresh landed at 95f4b1bd
 Programme 80 is complete: CS1 landed at 95f4b1bd
 (PR #240), and this closure record is CS2. The
 CS set held one lane and it is closed.
+
+## Programme 81: the CT set (opened 2026-12-20)
+
+The INVARIANTS re-audit.
+
+### Lane CT1: INVARIANTS re-audit
+
+Verdict: the matrix is sound, no repairs
+required, unchanged since programme 76.
+The audit ran at 70b6024b on programme 67's
+method, with one correction of method
+recorded here: the identifier set extracted
+from docs/INVARIANTS.md carries 57 unique
+invariant ids, and the identical extraction
+at d7878441 (programme 76's audit base)
+returns the same 57 ids, none added and
+none removed; the 56 of the earlier
+records was a table-row count, and the
+id count is 57 in both passes. Every
+backticked name in the matrix either
+resolves in the sources or falls in the
+known classes: the five prohibited
+constructs (HashSet, DefaultHasher,
+RandomState, SystemTime, thread_rng)
+appear only as the determinism gate's
+prohibited list and as mentions in docs
+and CI configuration, never as constructs
+in the deterministic sources; HashMap
+resolves only in the bench_vs_btreemap
+bench and Instant only in the CLI library
+and the rare_action bench, both outside
+the deterministic core. CT2 closes the
+programme.
