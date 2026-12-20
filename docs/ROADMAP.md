@@ -3611,3 +3611,10 @@ library and the rare_action bench); test
 and bench names that live outside src; and
 path and word fragments. No repairs are
 required. CX2 closes the programme.
+
+CX1 outcome: the re-audit landed at 804c39cc
+(PR #250), the matrix sound.
+
+Programme 85 is complete: CX1 landed at 804c39cc
+(PR #250), and this closure record is CX2. The
+CX set held one lane and it is closed.
