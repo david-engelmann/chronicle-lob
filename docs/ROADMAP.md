@@ -3239,3 +3239,21 @@ CL1 outcome: the audit landed at dfa48794
 Programme 73 is complete: CL1 landed at dfa48794
 (PR #226), and this closure record is CL2. The
 CL set held one lane and it is closed.
+
+## Programme 74: the CM set (opened 2026-12-19)
+
+The deep mutation rotation, the second
+exercise of the day on the 1.0 tree.
+
+### Lane CM1: deep mutation rotation
+
+Verdict: the exercise is clean. The
+mutation-deep workflow was dispatched at
+01713c67 and run 50562271287 completed
+success; its job log shows the seed in
+force as 70015 (run number 15 plus 70000)
+at 100,000 cases, and the suite's closing
+line reads 15 passed, 0 failed, the
+suite's size unchanged. The deep exercises
+on record now run from seed 70001 through
+70015, all clean. CM2 closes the programme.
