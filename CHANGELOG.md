@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 85 and records
+  the INVARIANTS re-audit: the matrix is sound
+  at 57 invariant ids, no repairs required
+  (lane CX1).
+
 - docs/ROADMAP.md closes programme 84: the
   PERFORMANCE refresh is landed at
   9a13d65b (PR #248).
