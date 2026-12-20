@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 79: the
+  deep mutation rotation is landed at
+  5b546ad4 (PR #238).
+
 - docs/ROADMAP.md opens programme 79 and records
   the deep mutation rotation: run 50590371703
   completed clean at seed 70016 (lane CR1).

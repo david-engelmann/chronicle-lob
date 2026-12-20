@@ -3408,3 +3408,10 @@ line reads 15 passed, 0 failed, the
 suite's size unchanged. The deep exercises
 on record now run from seed 70001 through
 70016, all clean. CR2 closes the programme.
+
+CR1 outcome: the exercise landed at 5b546ad4
+(PR #238), clean at seed 70016.
+
+Programme 79 is complete: CR1 landed at 5b546ad4
+(PR #238), and this closure record is CR2. The
+CR set held one lane and it is closed.
