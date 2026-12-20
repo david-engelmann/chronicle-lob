@@ -3515,3 +3515,10 @@ external references point at github.com
 contributor-covenant.org (4),
 david-engelmann.github.io (3) and pypi.org
 (2). CU2 closes the programme.
+
+CU1 outcome: the audit landed at c8b568c0
+(PR #244), clean.
+
+Programme 82 is complete: CU1 landed at c8b568c0
+(PR #244), and this closure record is CU2. The
+CU set held one lane and it is closed.
