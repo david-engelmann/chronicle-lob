@@ -7,7 +7,27 @@ names its benchmark, its workload, and the machine class it was measured
 on, and a figure is only ever compared against a later run of the same
 benchmark on the same machine class.
 
-## Verification pass of 2026-12-19 (v1.0.0, third)
+## Verification pass of 2026-12-20 (v1.0.0, fourth)
+
+Recorded from bench run `50599356412` at commit `f0f4aef4`
+(GitHub-hosted Linux runner, criterion slope point estimates;
+per-element figures derived from the reported throughput).
+
+| Benchmark | Time | Throughput |
+|---|---|---|
+| add (resting) | 34.21 ns | 29.229 Melem/s |
+| cancel | 22.88 ns | 43.705 Melem/s |
+| best bid/ask | 9.85 ns | 101.57 Melem/s |
+| amend (resting) | 26.31 ns | 38.001 Melem/s |
+| mass cancel (800 orders) | 52.28 us | 15.302 Melem/s |
+| match sweep (60 levels, 600 makers) | 13.84 us | 43.343 Melem/s |
+| depth (100 levels) | 442.25 ns | 226.11 Melem/s |
+| WAL append (add frame) | 30.09 ns | 2.2284 GiB/s |
+| WAL recovery (5,000 frames) | 540.59 us | 635.09 MiB/s |
+| WAL recovery from reader (5,000 frames) | 316.18 us | 1085.85 MiB/s |
+| snapshot encode/decode round trip | 1.94 ms | 464.47 MiB/s |
+
+### Verification pass of 2026-12-19 (v1.0.0, third)
 
 Recorded from bench run `50568781149` at commit `01ec0600`
 (GitHub-hosted Linux runner, criterion slope point estimates;

@@ -3415,3 +3415,29 @@ CR1 outcome: the exercise landed at 5b546ad4
 Programme 79 is complete: CR1 landed at 5b546ad4
 (PR #238), and this closure record is CR2. The
 CR set held one lane and it is closed.
+
+## Programme 80: the CS set (opened 2026-12-20)
+
+The PERFORMANCE refresh.
+
+### Lane CS1: PERFORMANCE refresh
+
+The bench workflow was dispatched at
+f0f4aef4 and run 50599356412 completed
+success; its figures were harvested from
+the criterion job log. Headline figures:
+add 34.21 ns, cancel 22.88 ns, best
+bid/ask 9.85 ns, amend 26.31 ns, mass
+cancel 65.35 ns per order across a batch
+of 800, sweep 13.84 us, depth 442.25 ns,
+wal append 30.09 ns per frame at 2.2284
+GiB/s, recovery 540.59 us at 635.09 MiB/s,
+recovery from reader 316.18 us, snapshot
+round trip 1.94 ms. The full table stands
+in docs/PERFORMANCE.md as the verification
+pass of 2026-12-20 (v1.0.0, fourth); the
+programme 75 pass moved under historical
+baselines in the same edit. No verdict is
+claimed across passes: the runner is shared
+infrastructure and its figures move between
+runs. CS2 closes the programme.
