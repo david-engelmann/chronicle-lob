@@ -3355,3 +3355,10 @@ HAS_NATIVE true. The SDK-only surface
 remains the builder, the decoders, scan_wal,
 crc32c, and the native PyBook, as designed.
 CP2 closes the programme.
+
+CP1 outcome: the re-audit landed at 4d7a4b4c
+(PR #234), parity holding.
+
+Programme 77 is complete: CP1 landed at 4d7a4b4c
+(PR #234), and this closure record is CP2. The
+CP set held one lane and it is closed.
