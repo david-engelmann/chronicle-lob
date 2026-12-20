@@ -3210,3 +3210,25 @@ CK1 outcome: the audit landed at 7797839d
 Programme 72 is complete: CK1 landed at 7797839d
 (PR #224), and this closure record is CK2. The
 CK set held one lane and it is closed.
+
+## Programme 73: the CL set (opened 2026-12-19)
+
+The links audit, on the staged-tree method.
+
+### Lane CL1: links audit
+
+Verdict: clean. The audit ran at 92c3f67d
+on programme 64's method, in memory over
+the tree, with the staging rule read from
+book/sync-docs.sh itself (six published
+pages staged into book/src/docs): 29
+markdown files, 145 references in total,
+68 of them relative, 13 resolving only
+through the staging step, and zero broken.
+The relative and staged totals match
+programme 64 exactly. External references
+stay confined to the project's own
+surfaces (github.com 47, crates.io 7,
+docs.rs 6, the project's Pages host 5,
+shields 5, raw content 4, PyPI 3). CL2
+closes the programme.
