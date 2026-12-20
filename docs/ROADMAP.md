@@ -3546,3 +3546,29 @@ CV1 outcome: the exercise landed at d29102bf
 Programme 83 is complete: CV1 landed at d29102bf
 (PR #246), and this closure record is CV2. The
 CV set held one lane and it is closed.
+
+## Programme 84: the CW set (opened 2026-12-20)
+
+The PERFORMANCE refresh.
+
+### Lane CW1: PERFORMANCE refresh
+
+The bench workflow was dispatched at
+5adc9b7d and run 50642217042 completed
+success; its figures were harvested from
+the criterion job log. Headline figures:
+add 40.23 ns, cancel 28.13 ns, best
+bid/ask 11.76 ns, amend 32.49 ns, mass
+cancel 81.02 ns per order across a batch
+of 800, sweep 16.93 us, depth 388.22 ns,
+wal append 43.27 ns per frame at 1.5497
+GiB/s, recovery 753.15 us at 455.85 MiB/s,
+recovery from reader 397.61 us, snapshot
+round trip 1.88 ms. The full table stands
+in docs/PERFORMANCE.md as the verification
+pass of 2026-12-20 (v1.0.0, fifth); the
+programme 80 pass moved under historical
+baselines in the same edit. No verdict is
+claimed across passes: the runner is shared
+infrastructure and its figures move between
+runs. CW2 closes the programme.
