@@ -3291,3 +3291,10 @@ baselines in the same edit. No verdict is
 claimed across passes: the runner is shared
 infrastructure and its figures move between
 runs. CN2 closes the programme.
+
+CN1 outcome: the refresh landed at c2a98cc1
+(PR #230), from bench run 50568781149.
+
+Programme 75 is complete: CN1 landed at c2a98cc1
+(PR #230), and this closure record is CN2. The
+CN set held one lane and it is closed.
