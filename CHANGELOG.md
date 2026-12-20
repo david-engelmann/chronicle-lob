@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 73: the
+  links audit is landed at dfa48794
+  (PR #226).
+
 - docs/ROADMAP.md opens programme 73 and records
   the links audit: 68 relative references, 13
   staged, zero broken (lane CL1).
