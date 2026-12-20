@@ -3330,3 +3330,28 @@ CO1 outcome: the audit landed at 2dc80865
 Programme 76 is complete: CO1 landed at 2dc80865
 (PR #232), and this closure record is CO2. The
 CO set held one lane and it is closed.
+
+## Programme 77: the CP set (opened 2026-12-19)
+
+The SDK surface-parity re-audit.
+
+### Lane CP1: SDK surface-parity re-audit
+
+Verdict: parity holds at 1.0.0, unchanged
+since programme 68. Fresh introspection of
+the installed 1.0.0 SDK at c3fdacf6 shows
+every one of the CLI's ten subcommands with
+an SDK wrapper carrying its full argument
+surface (bench, replay, verify, snapshot,
+checkpoint, completions, repair, depth,
+diff, inspect, plus scan_wal and
+replay_cwal_to_arrow), WalBuilder's nine
+methods unchanged (add, amend, cancel,
+cancel_by_participant, enter_opening_auction,
+uncross_opening_auction, next_seq, to_bytes,
+write), BookSpec's five fields unchanged,
+PyBook's fourteen methods unchanged, and
+HAS_NATIVE true. The SDK-only surface
+remains the builder, the decoders, scan_wal,
+crc32c, and the native PyBook, as designed.
+CP2 closes the programme.
