@@ -3232,3 +3232,10 @@ surfaces (github.com 47, crates.io 7,
 docs.rs 6, the project's Pages host 5,
 shields 5, raw content 4, PyPI 3). CL2
 closes the programme.
+
+CL1 outcome: the audit landed at dfa48794
+(PR #226), clean.
+
+Programme 73 is complete: CL1 landed at dfa48794
+(PR #226), and this closure record is CL2. The
+CL set held one lane and it is closed.
