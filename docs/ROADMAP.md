@@ -3681,3 +3681,10 @@ measured the bank, not the repo; the
 line-for-line check is the audit evidence
 and it is clean, and the record says so.
 CZ2 closes the programme.
+
+CZ1 outcome: the re-audit landed at 16be1925
+(PR #254), the README faithful.
+
+Programme 87 is complete: CZ1 landed at 16be1925
+(PR #254), and this closure record is CZ2. The
+CZ set held one lane and it is closed.
