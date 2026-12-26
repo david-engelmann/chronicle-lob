@@ -3653,3 +3653,31 @@ CY1 outcome: the parity re-audit landed at a20088ee
 Programme 86 is complete: CY1 landed at a20088ee
 (PR #252), and this closure record is CY2. The
 CY set held one lane and it is closed.
+
+## Programme 87: the CZ set (opened 2026-12-26)
+
+The full README re-audit.
+
+### Lane CZ1: full README re-audit
+
+Verdict: the README is faithful in full
+against the 1.0 surface, no repairs
+required, unchanged since programme 78.
+The root README at 4a36d9b4 runs 283 lines
+and is line-for-line identical to the copy
+programme 78 audited; its key surface lines
+verify directly in the current file:
+builder.add with side bid and ask, config
+passed as spec on verify, HAS_NATIVE, and
+replay_cwal_to_arrow by their real shapes,
+all ten subcommands named with --json,
+--latency, and --at-seq, and the either-or
+rule respected. A first byte comparison
+against this seat's programme 78 bank
+false-flagged a difference: that bank
+carried the per-crate READMEs appended
+after the root README, so the comparison
+measured the bank, not the repo; the
+line-for-line check is the audit evidence
+and it is clean, and the record says so.
+CZ2 closes the programme.
