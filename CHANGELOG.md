@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 86: the
+  SDK surface-parity re-audit is landed at
+  a20088ee (PR #252).
+
 - docs/ROADMAP.md opens programme 86 and records
   the SDK surface-parity re-audit: parity holds
   at 1.0.0, unchanged since programme 77

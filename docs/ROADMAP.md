@@ -3646,3 +3646,10 @@ and step_arrow among them. The SDK-only
 surface remains the builder, the decoders,
 scan_wal, crc32c, and the native PyBook, as
 designed. CY2 closes the programme.
+
+CY1 outcome: the parity re-audit landed at a20088ee
+(PR #252), parity holding.
+
+Programme 86 is complete: CY1 landed at a20088ee
+(PR #252), and this closure record is CY2. The
+CY set held one lane and it is closed.
