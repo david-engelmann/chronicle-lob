@@ -3688,3 +3688,20 @@ CZ1 outcome: the re-audit landed at 16be1925
 Programme 87 is complete: CZ1 landed at 16be1925
 (PR #254), and this closure record is CZ2. The
 CZ set held one lane and it is closed.
+
+## Programme 88: the DA set (opened 2026-12-26)
+
+The deep mutation rotation.
+
+### Lane DA1: deep mutation rotation
+
+Verdict: the exercise is clean. The
+mutation-deep workflow was dispatched at
+2f819ae8 and run 52009603413 completed
+success; its job log shows the seed in
+force as 70018 (run number 18 plus 70000)
+at 100,000 cases, and the suite's closing
+line reads 15 passed, 0 failed, the
+suite's size unchanged. The deep exercises
+on record now run from seed 70001 through
+70018, all clean. DA2 closes the programme.
