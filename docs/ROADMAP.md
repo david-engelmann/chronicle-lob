@@ -3705,3 +3705,10 @@ line reads 15 passed, 0 failed, the
 suite's size unchanged. The deep exercises
 on record now run from seed 70001 through
 70018, all clean. DA2 closes the programme.
+
+DA1 outcome: the rotation landed at 18f5c708
+(PR #256), the exercise clean.
+
+Programme 88 is complete: DA1 landed at 18f5c708
+(PR #256), and this closure record is DA2. The
+DA set held one lane and it is closed.
