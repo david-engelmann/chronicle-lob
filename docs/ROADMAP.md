@@ -3746,3 +3746,28 @@ DB1 outcome: the refresh landed at 2d5767d6
 Programme 89 is complete: DB1 landed at 2d5767d6
 (PR #258), and this closure record is DB2. The
 DB set held one lane and it is closed.
+
+## Programme 90: the DC set (opened 2026-12-27)
+
+The INVARIANTS re-audit.
+
+### Lane DC1: INVARIANTS re-audit
+
+Verdict: the matrix is sound, no repairs
+required, unchanged since programme 85. The
+audit ran at 52a95d41 on the programme 81
+method. docs/INVARIANTS.md carries 57 unique
+invariant identifiers, and the extraction
+over the document's code spans yields 90
+candidate tokens. No candidate is unresolved
+anywhere in the tree. Twenty-one names do
+not resolve in the deterministic sources,
+and each is accounted for: the five
+prohibited constructs (DefaultHasher,
+HashSet, RandomState, SystemTime, thread_rng)
+are named only in the gate's own token list
+and the documentation; HashMap and Instant
+resolve only outside the deterministic core;
+and the remaining names are test and bench
+names living outside src, or path and word
+fragments. DC2 closes the programme.
