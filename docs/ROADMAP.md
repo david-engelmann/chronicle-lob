@@ -3778,3 +3778,24 @@ DC1 outcome: the re-audit landed at fc1596e0
 Programme 90 is complete: DC1 landed at fc1596e0
 (PR #260), and this closure record is DC2. The
 DC set held one lane and it is closed.
+
+## Programme 91: the DD set (opened 2026-12-27)
+
+The SDK surface-parity re-audit.
+
+### Lane DD1: SDK surface-parity re-audit
+
+Verdict: parity holds at 1.0.0, unchanged
+since programme 86. Fresh introspection of
+the installed package reports version 1.0.0
+with the native engine present. All ten
+subcommand wrappers are present (bench,
+replay, verify, snapshot, checkpoint,
+completions, repair, depth, diff, inspect),
+together with scan_wal and
+replay_cwal_to_arrow carrying the signature
+recorded in programme 86. WalBuilder
+carries its nine methods, BookSpec its five
+fields, and PyBook its fourteen methods,
+each set identical to the programme 86
+record. DD2 closes the programme.
