@@ -3835,3 +3835,10 @@ pattern that missed the published-pages list; the
 script was then read in full and the scan re-run
 with the correct set, which is the audit evidence
 recorded here.
+
+DE1 outcome: the audit landed at 27a47ddc
+(PR #264), the audit clean.
+
+Programme 92 is complete: DE1 landed at 27a47ddc
+(PR #264), and this closure record is DE2. The
+DE set held one lane and it is closed.
