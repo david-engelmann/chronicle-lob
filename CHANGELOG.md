@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 92 (the
+  DE set) with the links audit verdict:
+  sixty eight relative references, thirteen
+  staged-only, zero broken.
+
 - docs/ROADMAP.md closes programme 91: the
   SDK surface-parity re-audit is landed at
   dfd500b0 (PR #262).

@@ -3806,3 +3806,32 @@ DD1 outcome: the re-audit landed at dfd500b0
 Programme 91 is complete: DD1 landed at dfd500b0
 (PR #262), and this closure record is DD2. The
 DD set held one lane and it is closed.
+
+## Programme 92: links audit (the DE set)
+
+Ninety-one programmes in, the audit rotation returns
+to the repository's links. Programme 92 re-audits
+every relative reference in the markdown sources at
+0a9a3761, resolving each against the tree with the
+staged-book set derived from book/sync-docs.sh read
+in full (it stages exactly six pages into
+book/src/docs: DESIGN-NOTES, ARCHITECTURE,
+INVARIANTS, PERFORMANCE, FAQ and COMPARISON) and
+with dot-dot segments normalized before resolution.
+
+### Lane DE1: links audit verdict
+
+Verdict: the audit is clean, no repairs required,
+and the totals match programme 82 exactly. Sixty
+eight relative references in total; fifty five
+resolve directly against the tree; thirteen resolve
+only in the staged book tree (the book sources'
+links to the six published pages: six from
+SUMMARY.md, five from introduction.md and two from
+404.md); zero are broken. A first scan in this lane
+flagged the thirteen as broken because its
+staged-set derivation read the staging script with a
+pattern that missed the published-pages list; the
+script was then read in full and the scan re-run
+with the correct set, which is the audit evidence
+recorded here.
