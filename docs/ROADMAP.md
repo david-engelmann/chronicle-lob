@@ -3799,3 +3799,10 @@ carries its nine methods, BookSpec its five
 fields, and PyBook its fourteen methods,
 each set identical to the programme 86
 record. DD2 closes the programme.
+
+DD1 outcome: the re-audit landed at dfd500b0
+(PR #262), parity holding.
+
+Programme 91 is complete: DD1 landed at dfd500b0
+(PR #262), and this closure record is DD2. The
+DD set held one lane and it is closed.
