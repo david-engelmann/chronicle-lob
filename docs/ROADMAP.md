@@ -3771,3 +3771,10 @@ resolve only outside the deterministic core;
 and the remaining names are test and bench
 names living outside src, or path and word
 fragments. DC2 closes the programme.
+
+DC1 outcome: the re-audit landed at fc1596e0
+(PR #260), the matrix sound.
+
+Programme 90 is complete: DC1 landed at fc1596e0
+(PR #260), and this closure record is DC2. The
+DC set held one lane and it is closed.
