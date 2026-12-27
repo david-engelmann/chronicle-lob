@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 90: the
+  INVARIANTS re-audit is landed at
+  fc1596e0 (PR #260).
+
 - docs/ROADMAP.md opens programme 90 and records
   the INVARIANTS re-audit: the matrix is sound,
   no repairs required (lane DC1).
