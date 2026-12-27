@@ -3739,3 +3739,10 @@ measured slower than the previous pass on
 most benchmarks, as shared runners vary; no
 verdict is claimed across passes. DB2
 closes the programme.
+
+DB1 outcome: the refresh landed at 2d5767d6
+(PR #258), the pass recorded.
+
+Programme 89 is complete: DB1 landed at 2d5767d6
+(PR #258), and this closure record is DB2. The
+DB set held one lane and it is closed.
