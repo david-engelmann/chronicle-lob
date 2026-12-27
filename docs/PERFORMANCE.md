@@ -7,7 +7,39 @@ names its benchmark, its workload, and the machine class it was measured
 on, and a figure is only ever compared against a later run of the same
 benchmark on the same machine class.
 
-## Verification pass of 2026-12-20 (v1.0.0, fifth)
+## Verification pass of 2026-12-26 (v1.0.0, sixth)
+
+Recorded from bench run 52033471828 at 2e07681b
+(2026-12-26), the figures read from the criterion
+job log. The workload is unchanged from the passes
+below (12,000 live orders across 240 active levels).
+
+| Benchmark | Time | Throughput |
+| --- | --- | --- |
+| add (resting limit order) | 52.28 ns | 19.127 Melem/s |
+| cancel | 37.38 ns | 26.753 Melem/s |
+| best bid and ask | 14.06 ns | 71.144 Melem/s |
+| amend | 43.01 ns | 23.249 Melem/s |
+| mass cancel, per order (batch of 800) | 104.05 ns | 9.6107 Melem/s |
+| match sweep (60 levels, 600 makers) | 23.01 us | 26.078 Melem/s |
+| depth (100 levels) | 5.70 ns | 175.46 Melem/s |
+| WAL append (one add frame) | 59.16 ns | 1.1335 GiB/s |
+| recovery (5,000 frames) | 964.21 us | 356.07 MiB/s |
+| recovery from reader (5,000 frames) | 551.79 us | 622.20 MiB/s |
+| snapshot encode and decode round trip | 2.27 ms | 397.67 MiB/s |
+
+Each figure is the criterion slope point estimate
+for its benchmark, with throughput as criterion
+reported it. The mass-cancel per-order figure is
+the per-call time (83.24 us) divided by the batch
+of 800 orders the benchmark cancels per call, the
+batch proven from the per-call time and the
+reported throughput. This runner measured slower
+than the previous pass on most benchmarks, as
+shared runners vary; no verdict is claimed across
+passes.
+
+### Verification pass of 2026-12-20 (v1.0.0, fifth)
 
 Recorded from bench run `50642217042` at commit `5adc9b7d`
 (GitHub-hosted Linux runner, criterion slope point estimates;

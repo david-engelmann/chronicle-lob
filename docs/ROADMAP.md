@@ -3712,3 +3712,30 @@ DA1 outcome: the rotation landed at 18f5c708
 Programme 88 is complete: DA1 landed at 18f5c708
 (PR #256), and this closure record is DA2. The
 DA set held one lane and it is closed.
+
+## Programme 89: the DB set (opened 2026-12-26)
+
+The PERFORMANCE refresh.
+
+### Lane DB1: PERFORMANCE refresh
+
+The bench workflow was dispatched at 2e07681b
+and run 52033471828 completed success. The
+figures, harvested firsthand from the
+criterion job log: add 52.28 ns, cancel
+37.38 ns, best bid and ask 14.06 ns, amend
+43.01 ns, mass cancel 104.05 ns per order
+over a batch of 800, sweep 23.01 us, depth
+5.70 ns, WAL append 59.16 ns per frame
+(1.1335 GiB/s), recovery 964.21 us (356.07
+MiB/s), recovery from a reader 551.79 us
+(622.20 MiB/s), and the snapshot round trip
+2.27 ms (397.67 MiB/s). The pass is recorded
+in docs/PERFORMANCE.md as the verification
+pass of 2026-12-26 (v1.0.0, sixth), and the
+2026-12-20 pass moves to the historical
+baselines in the same edit. This runner
+measured slower than the previous pass on
+most benchmarks, as shared runners vary; no
+verdict is claimed across passes. DB2
+closes the programme.
