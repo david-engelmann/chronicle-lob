@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 92: the
+  links audit is landed at 27a47ddc
+  (PR #264), clean.
+
 - docs/ROADMAP.md opens programme 92 (the
   DE set) with the links audit verdict:
   sixty eight relative references, thirteen
