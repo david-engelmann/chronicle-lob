@@ -3842,3 +3842,21 @@ DE1 outcome: the audit landed at 27a47ddc
 Programme 92 is complete: DE1 landed at 27a47ddc
 (PR #264), and this closure record is DE2. The
 DE set held one lane and it is closed.
+
+## Programme 93: deep mutation rotation (the DF set)
+
+Ninety-two programmes in, the rotation returns to
+the deep mutation exercise. Programme 93 dispatches
+the deep-volume mutation harness against main at
+cb8802e1 and records the verdict from the job log.
+
+### Lane DF1: deep exercise verdict
+
+Verdict: the exercise is clean. The dispatch
+(52187059568, run number 19) completed success at
+cb8802e1, and the job log (job 161377797261) shows
+the seed in force as 70019, the volume at 100,000
+cases, and the suite's closing line at 15 passed
+and 0 failed. The deep exercises on record now run
+from seed 70001 through seed 70019, every one
+clean, the suite at fifteen tests throughout.

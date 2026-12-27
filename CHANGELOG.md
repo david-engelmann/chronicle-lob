@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 93 (the
+  DF set) with the deep mutation verdict:
+  seed 70019, 100,000 cases, 15 passed,
+  0 failed, the exercise clean.
+
 - docs/ROADMAP.md closes programme 92: the
   links audit is landed at 27a47ddc
   (PR #264), clean.
