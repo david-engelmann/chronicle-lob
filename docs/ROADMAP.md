@@ -3867,3 +3867,33 @@ DF1 outcome: the exercise landed at e0e48109
 Programme 93 is complete: DF1 landed at e0e48109
 (PR #266), and this closure record is DF2. The
 DF set held one lane and it is closed.
+
+## Programme 94: PERFORMANCE refresh (the DG set)
+
+Ninety-three programmes in, the rotation returns
+to the recorded baseline. Programme 94 dispatches
+the criterion bench workflow against main at
+ccc3410c and records the pass in
+docs/PERFORMANCE.md.
+
+### Lane DG1: PERFORMANCE refresh
+
+Bench run 52220778884 at ccc3410c completed
+success, and the figures were read from the
+criterion job log (job 161485970115). The pass is
+recorded in docs/PERFORMANCE.md as the
+verification pass of 2026-12-28 (v1.0.0,
+seventh), and the programme 89 pass is demoted
+to the historical baselines in the same edit.
+The headline figures: add 29.75 ns, cancel
+19.82 ns, best bid and ask 8.78 ns, amend
+22.91 ns, mass cancel 52.48 ns per order over
+the batch of 800, sweep 12.08 us, depth
+319.46 ns, WAL append 32.38 ns per frame at
+2.0709 GiB/s, recovery 605.21 us at
+567.28 MiB/s, recovery from reader 282.96 us
+at 1.1849 GiB/s, and the snapshot round trip
+1.50 ms at 603.59 MiB/s. This runner measured
+faster than the previous pass on most
+benchmarks; no verdict is claimed across
+passes.

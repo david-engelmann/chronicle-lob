@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/PERFORMANCE.md records the programme
+  94 verification pass of 2026-12-28
+  (v1.0.0, seventh): add 29.75 ns, WAL
+  append 2.0709 GiB/s, snapshot 1.50 ms.
+
 - docs/ROADMAP.md closes programme 93: the
   deep mutation exercise is landed at
   e0e48109 (PR #266), clean.
