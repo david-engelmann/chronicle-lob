@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 93: the
+  deep mutation exercise is landed at
+  e0e48109 (PR #266), clean.
+
 - docs/ROADMAP.md opens programme 93 (the
   DF set) with the deep mutation verdict:
   seed 70019, 100,000 cases, 15 passed,

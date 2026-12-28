@@ -3860,3 +3860,10 @@ cases, and the suite's closing line at 15 passed
 and 0 failed. The deep exercises on record now run
 from seed 70001 through seed 70019, every one
 clean, the suite at fifteen tests throughout.
+
+DF1 outcome: the exercise landed at e0e48109
+(PR #266), the exercise clean.
+
+Programme 93 is complete: DF1 landed at e0e48109
+(PR #266), and this closure record is DF2. The
+DF set held one lane and it is closed.
