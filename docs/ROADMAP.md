@@ -3897,3 +3897,10 @@ at 1.1849 GiB/s, and the snapshot round trip
 faster than the previous pass on most
 benchmarks; no verdict is claimed across
 passes.
+
+DG1 outcome: the refresh landed at 4caee376
+(PR #268), the seventh pass recorded.
+
+Programme 94 is complete: DG1 landed at 4caee376
+(PR #268), and this closure record is DG2. The
+DG set held one lane and it is closed.

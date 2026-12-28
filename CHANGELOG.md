@@ -5,6 +5,10 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md closes programme 94: the
+  PERFORMANCE refresh is landed at
+  4caee376 (PR #268).
+
 - docs/PERFORMANCE.md records the programme
   94 verification pass of 2026-12-28
   (v1.0.0, seventh): add 29.75 ns, WAL
