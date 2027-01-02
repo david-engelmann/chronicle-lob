@@ -3935,3 +3935,10 @@ path fragments. The candidate-token count differs
 from programme 90's only by the extractor's
 fragment set; the classification is identical in
 kind.
+
+DH1 outcome: the re-audit landed at feea018f
+(PR #270), the matrix sound.
+
+Programme 95 is complete: DH1 landed at feea018f
+(PR #270), and this closure record is DH2. The
+DH set held one lane and it is closed.
