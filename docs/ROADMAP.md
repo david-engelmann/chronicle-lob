@@ -3904,3 +3904,34 @@ DG1 outcome: the refresh landed at 4caee376
 Programme 94 is complete: DG1 landed at 4caee376
 (PR #268), and this closure record is DG2. The
 DG set held one lane and it is closed.
+
+## Programme 95: INVARIANTS re-audit (the DH set)
+
+Ninety-four programmes in, the rotation returns to
+the invariant matrix. Programme 95 re-audits
+docs/INVARIANTS.md at 338d4dd6 on programme 81's
+method: the invariant identifiers are extracted
+from the document, and every name the rows cite is
+judged for resolution against the deterministic
+sources rather than by whole-tree mention.
+
+### Lane DH1: INVARIANTS re-audit verdict
+
+Verdict: the matrix is sound, no repairs required,
+unchanged since programme 90. The extraction
+carries 57 unique invariant identifiers, matching
+programmes 81, 85 and 90 exactly. No cited name is
+unresolved anywhere in the tree. The names that do
+not resolve inside the deterministic sources
+classify as in the earlier audits: the five
+prohibited constructs (DefaultHasher, HashSet,
+RandomState, SystemTime and thread_rng) are named
+only in the determinism gate's own token list and
+in prose; HashMap and Instant resolve only outside
+the deterministic core; the remaining names are
+test and bench names living outside src, the
+excluded reference_book.rs itself, and prose or
+path fragments. The candidate-token count differs
+from programme 90's only by the extractor's
+fragment set; the classification is identical in
+kind.
