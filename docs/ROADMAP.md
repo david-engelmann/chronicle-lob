@@ -3942,3 +3942,29 @@ DH1 outcome: the re-audit landed at feea018f
 Programme 95 is complete: DH1 landed at feea018f
 (PR #270), and this closure record is DH2. The
 DH set held one lane and it is closed.
+
+## Programme 96: SDK surface-parity re-audit (the DI set)
+
+Ninety-five programmes in, the rotation returns to
+the Python SDK. Programme 96 re-audits the surface
+of the installed chronicle-lob 1.0.0 package by
+fresh introspection and compares it against the
+programme 91 record.
+
+### Lane DI1: SDK parity verdict
+
+Verdict: parity holds at 1.0.0, unchanged since
+programme 91. Fresh introspection of the installed
+package reports version 1.0.0 with the native
+engine present. All ten subcommand wrappers are
+present (bench, replay, verify, snapshot,
+checkpoint, completions, repair, depth, diff and
+inspect), together with scan_wal and
+replay_cwal_to_arrow, whose signature is unchanged
+at (path, *, max_orders=None, grid_len=None,
+tick_size=None, grid_start_tick=None,
+default_stp='cancel-incoming', snapshot_path=None,
+depth=10). WalBuilder carries its nine methods,
+BookSpec its five fields, and PyBook its fourteen
+methods, each set identical to the programme 91
+record.

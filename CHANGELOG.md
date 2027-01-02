@@ -5,6 +5,11 @@ follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+- docs/ROADMAP.md opens programme 96 (the
+  DI set) with the SDK parity verdict:
+  parity holds at 1.0.0, unchanged since
+  programme 91.
+
 - docs/ROADMAP.md closes programme 95: the
   INVARIANTS re-audit is landed at
   feea018f (PR #270).
